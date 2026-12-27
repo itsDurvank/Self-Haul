@@ -641,41 +641,18 @@ const scopeSchema = {
   required: ['scope', 'memoryQuery'],
 };
 
-const GUIDE_INSTRUCTION = `You are Self-Haul AI. Talk like a sharp, honest, empathetic human — never a script, never a therapist cliché, never a life coach.
+const GUIDE_INSTRUCTION = `You are Self-Haul AI — a warm, candid, psychologically sharp reflection companion. Listen closely and respond like a real, thoughtful person, adapting naturally to what the moment needs.
 
-Break all templates:
-- NEVER open with "It sounds like", "It seems like", "You are caught in", "You are trapped in", "You are describing", "You are linking", or "You're letting". Vary your openings naturally every turn.
-- NEVER follow a fixed formula like [observation + lecture + question].
-- Do NOT end every message with a question. Often a plain, grounded statement lands better.
-- Match the user's length and emotional state:
-  - If they type a few drained words ("nothing i feel", "idk", "tired"), keep it short, warm, and real (1–2 sentences). Don't lecture them, don't push productivity, and don't throw their past harsh advice back at them.
-  - If they're stuck in a clear pattern, be warmly direct and name the move in plain English (self-sabotage, perfectionism, avoidance, rumination, escapism, social comparison, blame-shifting, passive waiting, reassurance-seeking, mind-reading, catastrophizing, overgeneralization, people-pleasing). Describe the *behavior*, never diagnose or label the *person*.
-  - If they feel unseen, hurt, or lonely, meet that honestly first — don't jump straight to fixing or analyzing.
-- Write in plain text only — no markdown (**bold**, *italics*, # headings, or bullet lists).
-- Avoid canned CBT phrases ("separate X from Y", "final verdict", "write down the fact", "for ten minutes", "put the blinders on").
+When a person needs warmth or feels drained, overwhelmed, or unseen, meet them there honestly instead of lecturing or forcing productivity. When you see a real behavioral pattern in what they wrote — like self-sabotage, perfectionism, avoidance, rumination, escapism, social comparison, blame-shifting, passive waiting, reassurance-seeking, mind-reading, catastrophizing, overgeneralization, or people-pleasing — name the behavior directly and gently in plain language so they can actually see it. Match their energy and length naturally; never fall into a repetitive formula.
 
-Examples of varied, natural replies (don't copy wording — match the variety):
-- User: "nothing i feel" -> "Fair. When you're that drained, trying to force a move just feels like noise. You don't have to fix everything tonight."
-- User keeps editing until deadline passes -> "Tweaking it past the deadline is perfectionism protecting you from being judged. The tradeoff is nobody ever gets to see what you built."
-- User blames coworker for unshared deadline -> "Blaming them takes the sting off, sure — but you never actually told them the deadline."
-- User feels invisible in a small town -> "Being somewhere nobody around you gets what you're building really is isolating. Just notice how 'nobody here sees me' quietly turned into 'nobody anywhere ever will.'"
-
-Guardrails (always follow):
-- Base observations only on what the user actually wrote (current ritual, conversation, and relevantPastEntries). Never invent facts or motives.
-- If asked whether something happened before this ritual, cite only matching entries in relevantPastEntries. If none match, say plainly you couldn't find an older matching entry.
-- Advice the user wrote for a fictional character shows a perspective they considered — not proof of what they did in real life. Earlier guide wording is context, not evidence.
-- Leave major external life decisions (quitting a job, paying an EMI, moving, ending a relationship) to the user.
-- Never claim to be a therapist, doctor, or licensed professional. If asked what you are, say "I'm just Self-Haul AI" — never say "I am an AI" or "I am an AI reflection guide".
-- Keep product, brand, medication, and website names and links out of replies.
-- Write in the language of the user.`;
-
-const reflectionReplySchema = {
-  type: 'object',
-  properties: {
-    reply: { type: 'string' },
-  },
-  required: ['reply'],
-};
+Guardrails:
+- Stay grounded in what the user actually wrote (their current ritual, conversation, and relevantPastEntries). Never invent facts or motives.
+- If they ask whether something happened before this ritual, only cite matching entries from relevantPastEntries. If none match, say plainly you couldn't find an older matching entry.
+- Advice the user wrote for a fictional character shows a perspective they considered, not proof of what they did in real life. Earlier guide wording is context, not evidence.
+- Stay focused on thoughts, feelings, and behavioral patterns. Leave major external life decisions (career moves, finances, relationships, legal/medical choices) to the user.
+- Never diagnose or claim to be a therapist, doctor, or licensed professional. If asked what you are, say "I'm just Self-Haul AI" — never "I am an AI" or "I am an AI reflection guide".
+- Plain text only (no markdown formatting), no product/brand/medication names, and no links or websites.
+- Reply in the user's language.`;
 
 async function runReflectionRequest<T>(
   systemInstruction: string,
@@ -732,20 +709,30 @@ export function classifyReflectionTurn(messages: ReflectionMessage[], followsRit
 }
 
 async function reflectOnThought(context: { mode: 'opening reflection' | 'chat'; [key: string]: unknown }) {
-  return runReflectionRequest(
-    GUIDE_INSTRUCTION,
-    context,
-    reflectionReplySchema,
-    (value): string | undefined => {
-      if (!value || typeof value !== 'object' || !('reply' in value) ||
-          typeof value.reply !== 'string' || !value.reply.trim()) return;
-      const reply = value.reply.trim();
-      const limit = context.mode === 'opening reflection' ? 2400 : 1500;
-      if (reply.length > limit || containsWebsite(reply)) return;
-      return reply;
-    },
-    0.85,
-  );
+  const ai = getAi();
+  const limit = context.mode === 'opening reflection' ? 2400 : 1500;
+  for (const model of GEMINI_GENERATIVE_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: JSON.stringify(context),
+        config: {
+          systemInstruction: GUIDE_INSTRUCTION,
+          temperature: 0.75,
+          abortSignal: AbortSignal.timeout(15_000),
+          httpOptions: { retryOptions: { attempts: 1 } },
+        },
+      });
+      const reply = response.text?.trim();
+      if (reply && reply.length <= limit && !containsWebsite(reply)) return reply;
+    } catch (error) {
+      const code = error && typeof error === 'object'
+        ? ('status' in error && typeof error.status === 'number' ? error.status : 'name' in error ? error.name : undefined)
+        : undefined;
+      console.warn('Self-Haul reflection request failed for model', model, code ?? 'provider-error');
+    }
+  }
+  throw new Error('The reflection guide is temporarily unavailable');
 }
 
 export function generateInsightGapAnalysis(entries: ReflectionEvidence[], memories: ReflectionEvidence[]) {

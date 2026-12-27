@@ -30,12 +30,12 @@ test('insight can give a fuller explanation and an exercise without requiring a 
   const explanation = 'You described a delay, an assumption about what others knew, and a similar incident in an older ritual. '.repeat(8).trim();
   const exercise = 'Write down what was said aloud, then put what you expected them to know on a separate line.';
   const fullReply = explanation + '\n\n' + exercise;
-  const responses = [{ reply: fullReply }, { reply: 'You described a similar situation in the earlier ritual.' }];
+  const responses = [fullReply, 'You described a similar situation in the earlier ritual.'];
   const { generateInsightGapAnalysis, generateSocraticChatReply } = await loadSource('../src/lib/gemini/client.ts', {
     '@/lib/analysis/guide-handoffs': guideHandoffs,
     '@google/genai': {
       GoogleGenAI: class {
-        models = { generateContent: async () => ({ text: JSON.stringify(responses.shift()) }) };
+        models = { generateContent: async () => ({ text: responses.shift() }) };
       },
     },
   }, { process: { env: {} }, AbortSignal });
