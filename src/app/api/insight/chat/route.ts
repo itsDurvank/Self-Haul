@@ -53,7 +53,8 @@ export async function POST(req: Request) {
       scope === 'ritual' && typeof initialInsight === 'string' ? initialInsight : undefined,
     );
     return NextResponse.json({ reply });
-  } catch {
+  } catch (err) {
+    console.warn('Self-Haul insight chat failed:', err instanceof Error ? err.message : 'unknown-error');
     return unavailable('generate insight reply');
   }
 }

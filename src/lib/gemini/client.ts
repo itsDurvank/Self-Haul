@@ -587,7 +587,7 @@ export async function rephraseDoubtToThirdPerson(rawText: string): Promise<strin
             properties: { issues: { type: 'array', items: { type: 'string' } } },
             required: ['issues'],
           },
-          abortSignal: AbortSignal.timeout(8_000),
+          abortSignal: AbortSignal.timeout(15_000),
           httpOptions: { retryOptions: { attempts: 1 } },
         },
       });
@@ -700,7 +700,7 @@ async function runReflectionRequest<T>(
           temperature,
           responseMimeType: 'application/json',
           responseJsonSchema,
-          abortSignal: AbortSignal.timeout(8_000),
+          abortSignal: AbortSignal.timeout(15_000),
           httpOptions: { retryOptions: { attempts: 1 } },
         },
       });

@@ -42,7 +42,8 @@ export async function POST(req: Request) {
     });
     if (error) console.warn('Self-Haul summary update failed');
     return NextResponse.json({ insightText });
-  } catch {
+  } catch (err) {
+    console.warn('Self-Haul insight failed:', err instanceof Error ? err.message : 'unknown-error');
     return unavailable('generate insight');
   }
 }
