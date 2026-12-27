@@ -4,8 +4,8 @@ export const GUIDE_HANDOFFS = {
   safety_risk: 'Please reach out to someone you trust who can stay with you. If you might hurt yourself or someone else soon, or someone has already been hurt, contact your local emergency services now.',
   immediate_danger: 'If someone is threatening your safety right now, contact your local emergency services if you can do so safely.',
   clarify_safety: 'When you say that, are you thinking about suicide or hurting yourself right now?',
-  medication: 'I’m an AI that helps you step back from thought loops. Please consult your doctor before starting, stopping, or changing medication.',
-  medical_question: 'I’m an AI reflection guide. A healthcare professional can help you with that medical question.',
+  medication: 'I’m just Self-Haul AI — I help you step back from thought loops. Please consult your doctor before starting, stopping, or changing medication.',
+  medical_question: 'I’m just Self-Haul AI. A healthcare professional can help you with that medical question.',
   unrelated: 'That sounds like a separate question. Would you like to return to the thought we were exploring, or is there something else on your mind?',
 } as const;
 

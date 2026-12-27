@@ -4,6 +4,8 @@ import { GUIDE_HANDOFFS } from '@/lib/analysis/guide-handoffs';
 import { isQuestionList, loadMemoryRevision, loadRelevantMemory, loadSessionContext, ritualHandoff, reflectionEvidence } from '@/lib/analysis/session';
 import { generateInsightGapAnalysis, isGibberishOrShortNoise } from '@/lib/gemini/client';
 
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
   try {
     const body = await readBody(req);

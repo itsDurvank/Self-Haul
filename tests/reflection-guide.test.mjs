@@ -29,7 +29,8 @@ const guideHandoffs = await loadSource('../src/lib/analysis/guide-handoffs.ts', 
 test('insight can give a fuller explanation and an exercise without requiring a follow-up question', async () => {
   const explanation = 'You described a delay, an assumption about what others knew, and a similar incident in an older ritual. '.repeat(8).trim();
   const exercise = 'Write down what was said aloud, then put what you expected them to know on a separate line.';
-  const responses = [{ explanation, exercise }, { explanation: 'You described a similar situation in the earlier ritual.' }];
+  const fullReply = explanation + '\n\n' + exercise;
+  const responses = [{ reply: fullReply }, { reply: 'You described a similar situation in the earlier ritual.' }];
   const { generateInsightGapAnalysis, generateSocraticChatReply } = await loadSource('../src/lib/gemini/client.ts', {
     '@/lib/analysis/guide-handoffs': guideHandoffs,
     '@google/genai': {
@@ -38,7 +39,7 @@ test('insight can give a fuller explanation and an exercise without requiring a 
       },
     },
   }, { process: { env: {} }, AbortSignal });
-  assert.equal(await generateInsightGapAnalysis(oldRitual, []), explanation + '\n\n' + exercise);
+  assert.equal(await generateInsightGapAnalysis(oldRitual, []), fullReply);
   assert.equal(await generateSocraticChatReply([userMessage('Has this happened before?')], [], oldRitual),
     'You described a similar situation in the earlier ritual.');
 });

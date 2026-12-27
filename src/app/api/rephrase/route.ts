@@ -4,6 +4,8 @@ import { directSafetyHandoff, isGuideHandoff } from '@/lib/analysis/guide-handof
 import { findQuestion } from '@/lib/analysis/session';
 import { classifyReflectionTurn, isInvalidDoubtOrNonInquiry, rephraseDoubtToThirdPerson } from '@/lib/gemini/client';
 
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
   try {
     const body = await readBody(req);
@@ -36,7 +38,8 @@ export async function POST(req: Request) {
     const saved = await findQuestion(auth.supabase, auth.userId, question.id);
     if (saved?.rephrased_text) return NextResponse.json({ rephrasedText: saved.rephrased_text });
     return apiError('Question not found.', 404);
-  } catch {
+  } catch (err) {
+    console.warn('Self-Haul rephrase failed:', err instanceof Error ? err.message : 'unknown-error');
     return unavailable('rephrase question');
   }
 }

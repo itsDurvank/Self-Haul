@@ -10,6 +10,8 @@ function isMessage(value: unknown): value is ReflectionMessage {
   return (value.role === 'user' || value.role === 'assistant') && isEntryText(value.content);
 }
 
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
   try {
     const body = await readBody(req, 300_000);
