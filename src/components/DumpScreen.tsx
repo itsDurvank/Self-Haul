@@ -20,19 +20,20 @@ interface DumpScreenProps {
 }
 
 function makeParticles(id: string, text: string) {
-  const maxCharsPerLine = Math.max(8, Math.floor(Math.min(720, window.innerWidth - 48) / 14));
+  const maxCharsPerLine = typeof window !== 'undefined' && window.innerWidth < 768 ? 45 : 120;
   const characters = Array.from(text.replace(/\s+/g, ' '));
-  const staggerStep = Math.min(0.008, 1.2 / Math.max(1, characters.length));
+  const total = characters.length;
+  const staggerStep = Math.min(0.008, 1.2 / Math.max(1, total));
 
   return characters.map((char, index) => {
     const lineIndex = Math.floor(index / maxCharsPerLine);
     const colIndex = index % maxCharsPerLine;
     const charsOnThisLine = Math.min(
       maxCharsPerLine,
-      characters.length - lineIndex * maxCharsPerLine
+      total - lineIndex * maxCharsPerLine
     );
 
-    const centerOffset = (colIndex - (charsOnThisLine - 1) / 2) * 11;
+    const centerOffset = (colIndex - charsOnThisLine / 2) * 11;
     const lineYOffset = 130 + lineIndex * 30;
 
     const randomX = (Math.random() - 0.5) * 90;
