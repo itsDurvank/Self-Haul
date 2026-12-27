@@ -1,12 +1,11 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import { motion } from 'motion/react';
 
 interface BlackHoleProps {
   isAbsorbing?: boolean;
-  pulseTrigger?: number;
-  size?: number;
 }
 
 export const BlackHole: React.FC<BlackHoleProps> = ({
@@ -32,10 +31,12 @@ export const BlackHole: React.FC<BlackHoleProps> = ({
         }}
         className="relative flex items-center justify-center w-[380px] h-[380px] sm:w-[540px] sm:h-[540px] md:w-[620px] md:h-[620px]"
       >
-        {/* eslint-disable-next-html-element-for-img */}
-        <img
+        <Image
           src="/media/images/blackhole-animation.gif"
-          alt="Black Hole Animation"
+          alt=""
+          width={640}
+          height={640}
+          unoptimized
           className="w-full h-full object-contain scale-110"
         />
       </motion.div>

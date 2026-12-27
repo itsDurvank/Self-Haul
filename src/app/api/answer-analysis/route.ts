@@ -1,152 +1,64 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { extractAnswerAnalysis, generateTextEmbedding } from '@/lib/gemini/client';
+import { NextResponse } from 'next/server';
+import { apiError, authorize, checkAiQuota, isUuid, readBody, unavailable } from '@/lib/api';
+import { directSafetyHandoff } from '@/lib/analysis/guide-handoffs';
+import { findAnalysis, findQuestion } from '@/lib/analysis/session';
+import { EMBEDDING_MODEL, extractAnswerAnalysis, generateTextEmbedding } from '@/lib/gemini/client';
 import { computeDeltas } from '@/lib/analysis/math';
 
-export async function POST(req: NextRequest) {
+export async function POST(req: Request) {
   try {
-    const { questionId, answerText, userId: bodyUserId } = await req.json();
+    const body = await readBody(req);
+    const questionId = body?.questionId;
+    if (!isUuid(questionId)) return apiError('A valid question is required.', 400);
+    const auth = await authorize(body?.userId);
+    if (auth.error) return auth.error;
+    const { supabase, userId } = auth;
 
-    if (!questionId || !answerText) {
-      return NextResponse.json({ error: 'Missing required parameters: questionId, answerText' }, { status: 400 });
+    const [question, analysis, answerResult] = await Promise.all([
+      findQuestion(supabase, userId, questionId),
+      findAnalysis(supabase, userId, questionId),
+      supabase.from('answers').select('raw_text, answer_analysis').eq('user_id', userId)
+        .eq('question_id', questionId).maybeSingle(),
+    ]);
+    if (answerResult.error) return unavailable('load answer');
+    const answer = answerResult.data;
+    if (!question || !answer) return apiError('The saved answer is required.', 404);
+    if (answer.raw_text === '[Skipped]' || answer.answer_analysis ||
+        directSafetyHandoff(question.raw_text) || directSafetyHandoff(answer.raw_text)) {
+      return NextResponse.json({ success: true });
     }
+    if (!analysis) return apiError('The question is still being analyzed.', 409);
 
-    const supabase = await createServerSupabaseClient();
-    const { data: { user: authUser } } = await supabase.auth.getUser();
-
-    const effectiveUserId = authUser?.id || bodyUserId;
-    if (!effectiveUserId) {
-      return NextResponse.json({ error: 'Unauthorized: Missing user authentication' }, { status: 401 });
-    }
-
-    if (authUser && bodyUserId && authUser.id !== bodyUserId) {
-      return NextResponse.json({ error: 'Forbidden: Cannot record answer for another user' }, { status: 403 });
-    }
-
-    // 1. Fetch Question row & rephrased_text
-    const { data: qRow } = await supabase
-      .from('questions')
-      .select('id, raw_text, rephrased_text')
-      .eq('id', questionId)
-      .maybeSingle();
-
-    // 2. Fetch question_analysis row
-    const { data: qaRow } = await supabase
-      .from('question_analysis')
-      .select('id, analysis_json')
-      .eq('question_id', questionId)
-      .maybeSingle();
-
-    const questionExtraction = qaRow?.analysis_json || {};
-    const rephrasedText = qRow?.rephrased_text || qRow?.raw_text || '';
-
-    // 3. Run Gemini Answer Analysis extraction
-    const answerAnalysis = await extractAnswerAnalysis(questionExtraction, rephrasedText, answerText);
-
-    // 4. Compute Question vs Answer Deltas in application code
-    const deltas = computeDeltas(questionExtraction, answerAnalysis);
-
-    // 5. Insert / Upsert Answer row in answers table (with graceful fallback if schema lacks JSONB columns)
-    let { data: answerRow, error: ansErr } = await supabase
-      .from('answers')
-      .upsert(
-        [
-          {
-            question_id: questionId,
-            user_id: effectiveUserId,
-            raw_text: answerText,
-            answer_analysis: answerAnalysis,
-            deltas: deltas,
-          },
-        ],
-        { onConflict: 'question_id' }
-      )
-      .select('id')
-      .maybeSingle();
-
-    if (ansErr) {
-      console.warn('Upsert answer analysis warning:', ansErr.message);
-      if (ansErr.message?.includes('column') || ansErr.message?.includes('schema cache')) {
-        const fallback = await supabase
-          .from('answers')
-          .upsert(
-            [
-              {
-                question_id: questionId,
-                user_id: effectiveUserId,
-                raw_text: answerText,
-              },
-            ],
-            { onConflict: 'question_id' }
-          )
-          .select('id')
-          .maybeSingle();
-        if (fallback.error) {
-          console.warn('Fallback answer upsert error:', fallback.error.message);
-        } else {
-          console.log(`✅ Saved base answer record for question ${questionId}`);
-        }
+    const quotaError = await checkAiQuota(supabase);
+    if (quotaError) return quotaError;
+    const result = await extractAnswerAnalysis(analysis.analysis_json, question.rephrased_text ?? question.raw_text, answer.raw_text);
+    const deltas = computeDeltas(analysis.analysis_json, result);
+    const { data: saved, error } = await supabase.from('answers').update({ answer_analysis: result, deltas })
+      .eq('user_id', userId).eq('question_id', questionId).eq('raw_text', answer.raw_text)
+      .is('answer_analysis', null).select('id').maybeSingle();
+    if (error) return unavailable('save answer analysis');
+    if (saved) {
+      const concern = analysis.analysis_json.stated_concern ?? question.raw_text;
+      const text = [concern, analysis.analysis_json.core_concern, 'Answer advice: ' + result.answer_summary]
+        .filter(Boolean).join(' ');
+      const vector = await generateTextEmbedding(text);
+      if (vector) {
+        const { error: embedError } = await supabase.from('question_analysis')
+          .update({ embedding: vector, embedding_model: EMBEDDING_MODEL }).eq('id', analysis.id).eq('user_id', userId);
+        if (embedError) console.warn('Self-Haul answer embedding update failed');
       }
-    }
 
-    // 6. Update vector embedding for question_analysis combining concern + answer_summary
-    const statedConcern = questionExtraction.stated_concern || qRow?.raw_text || '';
-    const coreConcern = questionExtraction.core_concern || '';
-    const combinedText = `${statedConcern} ${coreConcern} Answer advice: ${answerAnalysis.answer_summary}`.trim();
-
-    try {
-      const updatedEmbedding = await generateTextEmbedding(combinedText);
-      await supabase
-        .from('question_analysis')
-        .update({ embedding: updatedEmbedding })
-        .eq('question_id', questionId);
-      console.log(`✅ [RAG VECTOR UPDATE] Updated vector for question ${questionId} with answer summary: "${answerAnalysis.answer_summary}"`);
-    } catch (e) {
-      console.warn('Failed to update vector embedding with answer summary:', e);
-    }
-
-    // 7. Update per-life-area snapshot in user_area_snapshots table
-    const lifeDomain = questionExtraction.life_domain || 'other';
-    try {
-      const { data: domainRows } = await supabase
-        .from('question_analysis')
-        .select('id, question_id, analysis_json')
-        .eq('user_id', effectiveUserId);
-
-      const domainFiltered = (domainRows || []).filter((r: any) => {
-        const dom = r.analysis_json?.life_domain || r.analysis_json?.situation?.life_domain;
-        return dom === lifeDomain || (!dom && lifeDomain === 'other');
+      const domain = analysis.analysis_json.life_domain ?? 'other';
+      const { error: memoryError } = await supabase.rpc('save_ritual_memory', {
+        p_question_ids: [questionId], p_life_domain: domain,
+        p_summary: 'Stated concern: ' + concern + '\nAdvice: ' + result.answer_summary +
+          '\nAgency change: ' + (deltas.agency_delta ?? 'unknown'),
       });
-
-      const entryCount = domainFiltered.length || 1;
-      const snapshotText = `${lifeDomain} (${entryCount} entries): Stated concern "${statedConcern}". Advised: "${answerAnalysis.answer_summary}". Deltas: agency ${deltas.agency_delta ?? 'N/A'}, ownership ${deltas.ownership_delta ?? 'N/A'}, action ${deltas.action_delta ?? 'N/A'}.`;
-
-      await supabase
-        .from('user_area_snapshots')
-        .upsert(
-          [
-            {
-              user_id: effectiveUserId,
-              life_domain: lifeDomain,
-              snapshot_text: snapshotText,
-              entry_count: entryCount,
-              updated_at: new Date().toISOString(),
-            },
-          ],
-          { onConflict: 'user_id, life_domain' }
-        );
-      console.log(`✅ [AREA SNAPSHOT UPDATED] ${lifeDomain}: "${snapshotText}"`);
-    } catch (e) {
-      console.warn('Failed to update user_area_snapshots:', e);
+      if (memoryError) console.warn('Self-Haul area snapshot update failed');
     }
 
-    return NextResponse.json({
-      success: true,
-      answerAnalysis,
-      deltas,
-    });
-  } catch (err: any) {
-    console.error('Error in /api/answer-analysis:', err);
-    return NextResponse.json({ error: err.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ success: true });
+  } catch {
+    return unavailable('analyze answer');
   }
 }

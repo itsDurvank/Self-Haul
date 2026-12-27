@@ -6,9 +6,7 @@ import {
   BloomEffect,
   EffectComposer,
   EffectPass,
-  RenderPass,
-  SMAAEffect,
-  SMAAPreset
+  RenderPass
 } from 'postprocessing';
 
 import './Hyperspeed.css';
@@ -91,6 +89,14 @@ const DEFAULT_EFFECT_OPTIONS: Required<HyperspeedEffectOptions> = {
   }
 };
 
+interface Distortion {
+  uniforms: Record<string, { value: unknown }>;
+  getDistortion: string;
+  getJS?: (progress: number, time: number) => THREE.Vector3;
+}
+
+type SceneOptions = Omit<Required<HyperspeedEffectOptions>, 'distortion'> & { distortion: Distortion };
+
 interface HyperspeedProps {
   effectOptions?: HyperspeedEffectOptions;
   lightMode?: boolean;
@@ -101,7 +107,7 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
   lightMode = false
 }) => {
   const hyperspeed = useRef<HTMLDivElement | null>(null);
-  const appRef = useRef<any>(null);
+  const appRef = useRef<{ dispose: () => void } | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -145,7 +151,7 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
 
     const nsin = (val: number) => Math.sin(val) * 0.5 + 0.5;
 
-    const distortions: Record<string, any> = {
+    const distortions: Record<string, Distortion> = {
       mountainDistortion: {
         uniforms: mountainUniforms,
         getDistortion: `
@@ -165,10 +171,10 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
           }
         `,
         getJS: (progress: number, time: number) => {
-          let movementProgressFix = 0.02;
-          let uFreq = mountainUniforms.uFreq.value;
-          let uAmp = mountainUniforms.uAmp.value;
-          let distortion = new THREE.Vector3(
+          const movementProgressFix = 0.02;
+          const uFreq = mountainUniforms.uFreq.value;
+          const uAmp = mountainUniforms.uAmp.value;
+          const distortion = new THREE.Vector3(
             Math.cos(progress * Math.PI * uFreq.x + time) * uAmp.x -
               Math.cos(movementProgressFix * Math.PI * uFreq.x + time) * uAmp.x,
             nsin(progress * Math.PI * uFreq.y + time) * uAmp.y -
@@ -176,8 +182,8 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
             nsin(progress * Math.PI * uFreq.z + time) * uAmp.z -
               nsin(movementProgressFix * Math.PI * uFreq.z + time) * uAmp.z
           );
-          let lookAtAmp = new THREE.Vector3(2, 2, 2);
-          let lookAtOffset = new THREE.Vector3(0, 0, -5);
+          const lookAtAmp = new THREE.Vector3(2, 2, 2);
+          const lookAtOffset = new THREE.Vector3(0, 0, -5);
           return distortion.multiply(lookAtAmp).add(lookAtOffset);
         }
       },
@@ -197,18 +203,18 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
           }
         `,
         getJS: (progress: number, time: number) => {
-          let movementProgressFix = 0.02;
-          let uFreq = xyUniforms.uFreq.value;
-          let uAmp = xyUniforms.uAmp.value;
-          let distortion = new THREE.Vector3(
+          const movementProgressFix = 0.02;
+          const uFreq = xyUniforms.uFreq.value;
+          const uAmp = xyUniforms.uAmp.value;
+          const distortion = new THREE.Vector3(
             Math.cos(progress * Math.PI * uFreq.x + time) * uAmp.x -
               Math.cos(movementProgressFix * Math.PI * uFreq.x + time) * uAmp.x,
             Math.sin(progress * Math.PI * uFreq.y + time + Math.PI / 2) * uAmp.y -
               Math.sin(movementProgressFix * Math.PI * uFreq.y + time + Math.PI / 2) * uAmp.y,
             0
           );
-          let lookAtAmp = new THREE.Vector3(2, 0.4, 1);
-          let lookAtOffset = new THREE.Vector3(0, 0, -3);
+          const lookAtAmp = new THREE.Vector3(2, 0.4, 1);
+          const lookAtOffset = new THREE.Vector3(0, 0, -3);
           return distortion.multiply(lookAtAmp).add(lookAtOffset);
         }
       },
@@ -228,18 +234,18 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
           }
         `,
         getJS: (progress: number, time: number) => {
-          let camProgress = 0.0125;
-          let uFreq = LongRaceUniforms.uFreq.value;
-          let uAmp = LongRaceUniforms.uAmp.value;
-          let distortion = new THREE.Vector3(
+          const camProgress = 0.0125;
+          const uFreq = LongRaceUniforms.uFreq.value;
+          const uAmp = LongRaceUniforms.uAmp.value;
+          const distortion = new THREE.Vector3(
             Math.sin(progress * Math.PI * uFreq.x + time) * uAmp.x -
               Math.sin(camProgress * Math.PI * uFreq.x + time) * uAmp.x,
             Math.sin(progress * Math.PI * uFreq.y + time) * uAmp.y -
               Math.sin(camProgress * Math.PI * uFreq.y + time) * uAmp.y,
             0
           );
-          let lookAtAmp = new THREE.Vector3(1, 1, 0);
-          let lookAtOffset = new THREE.Vector3(0, 0, -5);
+          const lookAtAmp = new THREE.Vector3(1, 1, 0);
+          const lookAtOffset = new THREE.Vector3(0, 0, -5);
           return distortion.multiply(lookAtAmp).add(lookAtOffset);
         }
       },
@@ -284,13 +290,13 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
             -nsin(Math.PI * p * uFreq.z + time) * uAmp.z -
             Math.pow(nsin(Math.PI * p * uFreq.w + time / (uFreq.z / uFreq.w)), 5) * uAmp.w;
 
-          let distortion = new THREE.Vector3(
+          const distortion = new THREE.Vector3(
             getX(progress) - getX(progress + 0.007),
             getY(progress) - getY(progress + 0.007),
             0
           );
-          let lookAtAmp = new THREE.Vector3(-2, -5, 0);
-          let lookAtOffset = new THREE.Vector3(0, 0, -10);
+          const lookAtAmp = new THREE.Vector3(-2, -5, 0);
+          const lookAtOffset = new THREE.Vector3(0, 0, -10);
           return distortion.multiply(lookAtAmp).add(lookAtOffset);
         }
       },
@@ -389,43 +395,43 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
           const getX = (p: number) => Math.sin(p * Math.PI * uFreq.x + time) * uAmp.x;
           const getY = (p: number) => Math.pow(p * uPowY.x, uPowY.y) + Math.sin(p * Math.PI * uFreq.y + time) * uAmp.y;
 
-          let distortion = new THREE.Vector3(
+          const distortion = new THREE.Vector3(
             getX(progress) - getX(progress + 0.01),
             getY(progress) - getY(progress + 0.01),
             0
           );
-          let lookAtAmp = new THREE.Vector3(-2, -4, 0);
-          let lookAtOffset = new THREE.Vector3(0, 0, -10);
+          const lookAtAmp = new THREE.Vector3(-2, -4, 0);
+          const lookAtOffset = new THREE.Vector3(0, 0, -10);
           return distortion.multiply(lookAtAmp).add(lookAtOffset);
         }
       }
     };
 
     class App {
-      options: any;
+      options: SceneOptions;
       container: HTMLElement;
       hasValidSize: boolean;
       renderer: THREE.WebGLRenderer;
       composer: EffectComposer | null = null;
       camera: THREE.PerspectiveCamera;
       scene: THREE.Scene;
-      fogUniforms: any;
+      fogUniforms: Record<string, { value: THREE.Color | number }>;
       clock: THREE.Clock;
-      assets: any;
       disposed: boolean;
-      road: any;
-      leftCarLights: any;
-      rightCarLights: any;
-      leftSticks: any;
+      road: Road;
+      leftCarLights: CarLights;
+      rightCarLights: CarLights;
+      leftSticks: LightsSticks;
       fovTarget: number;
       speedUpTarget: number;
       speedUp: number;
       timeOffset: number;
-      renderPass: any;
-      bloomPass: any;
       usePostProcessing: boolean = false;
+      resizeObserver: ResizeObserver;
+      width = 0;
+      height = 0;
 
-      constructor(container: HTMLElement, options: any = {}) {
+      constructor(container: HTMLElement, options: SceneOptions) {
         this.options = options;
         this.container = container;
         this.hasValidSize = false;
@@ -439,8 +445,8 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
           powerPreference: 'high-performance'
         });
         container.append(this.renderer.domElement);
-        this.renderer.setSize(initW, initH, false);
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+        this.renderer.setSize(initW, initH, false);
 
         this.camera = new THREE.PerspectiveCamera(options.fov, initW / initH, 0.1, 10000);
         this.camera.position.z = -5;
@@ -448,7 +454,7 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
         this.camera.position.x = 0;
         this.scene = new THREE.Scene();
 
-        let fog = new THREE.Fog(options.colors.background, options.length * 0.2, options.length * 500);
+        const fog = new THREE.Fog(options.colors.background, options.length * 0.2, options.length * 500);
         this.scene.fog = fog;
         this.fogUniforms = {
           fogColor: { value: fog.color },
@@ -456,7 +462,6 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
           fogFar: { value: fog.far }
         };
         this.clock = new THREE.Clock();
-        this.assets = {};
         this.disposed = false;
 
         this.road = new Road(this, options);
@@ -493,10 +498,8 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
 
         this.onWindowResize = this.onWindowResize.bind(this);
         window.addEventListener('resize', this.onWindowResize);
-
-        if (container.offsetWidth > 0 && container.offsetHeight > 0) {
-          this.hasValidSize = true;
-        }
+        this.resizeObserver = new ResizeObserver(this.onWindowResize);
+        this.resizeObserver.observe(container);
       }
 
       onWindowResize() {
@@ -508,22 +511,24 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
           return;
         }
 
-        this.renderer.setSize(width, height);
+        this.hasValidSize = true;
+        const pixelRatio = Math.min(window.devicePixelRatio, 1.25);
+        const ratioChanged = this.renderer.getPixelRatio() !== pixelRatio;
+        if (this.width === width && this.height === height && !ratioChanged) return;
+
+        this.width = width;
+        this.height = height;
+        if (ratioChanged) this.renderer.setPixelRatio(pixelRatio);
+        this.setSize(width, height, false);
         this.camera.aspect = width / height;
         this.camera.updateProjectionMatrix();
-        if (this.composer) {
-          try {
-            this.composer.setSize(width, height);
-          } catch {}
-        }
-        this.hasValidSize = true;
       }
 
       initPasses() {
         try {
           this.composer = new EffectComposer(this.renderer);
-          this.renderPass = new RenderPass(this.scene, this.camera);
-          this.bloomPass = new EffectPass(
+          const renderPass = new RenderPass(this.scene, this.camera);
+          const bloomPass = new EffectPass(
             this.camera,
             new BloomEffect({
               luminanceThreshold: 0.2,
@@ -532,10 +537,10 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
             })
           );
 
-          this.renderPass.renderToScreen = false;
-          this.bloomPass.renderToScreen = true;
-          this.composer.addPass(this.renderPass);
-          this.composer.addPass(this.bloomPass);
+          renderPass.renderToScreen = false;
+          bloomPass.renderToScreen = true;
+          this.composer.addPass(renderPass);
+          this.composer.addPass(bloomPass);
           this.usePostProcessing = true;
         } catch (err) {
           console.info('Hyperspeed WebGL postprocessing fallback enabled:', err);
@@ -543,21 +548,14 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
         }
       }
 
-      loadAssets() {
-        return Promise.resolve();
-      }
-
       init() {
         this.initPasses();
+        this.onWindowResize();
         const options = this.options;
         this.road.init();
-        this.leftCarLights.init();
-
-        this.leftCarLights.mesh.position.setX(-options.roadWidth / 2 - options.islandWidth / 2);
-        this.rightCarLights.init();
-        this.rightCarLights.mesh.position.setX(options.roadWidth / 2 + options.islandWidth / 2);
-        this.leftSticks.init();
-        this.leftSticks.mesh.position.setX(-(options.roadWidth + options.islandWidth / 2));
+        this.leftCarLights.init().position.setX(-options.roadWidth / 2 - options.islandWidth / 2);
+        this.rightCarLights.init().position.setX(options.roadWidth / 2 + options.islandWidth / 2);
+        this.leftSticks.init().position.setX(-(options.roadWidth + options.islandWidth / 2));
 
         window.addEventListener('mousedown', this.onMouseDown);
         window.addEventListener('mouseup', this.onMouseUp);
@@ -607,22 +605,21 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
       }
 
       update(delta: number) {
-        let lerpPercentage = Math.exp(-(-60 * Math.log2(1 - 0.1)) * delta);
+        const lerpPercentage = Math.exp(-(-60 * Math.log2(1 - 0.1)) * delta);
         this.speedUp += lerp(this.speedUp, this.speedUpTarget, lerpPercentage, 0.00001);
         this.timeOffset += this.speedUp * delta;
 
-        const time = this.clock.getElapsedTime() + this.timeOffset;
+        const time = this.clock.elapsedTime + this.timeOffset;
 
         this.rightCarLights.update(time);
         this.leftCarLights.update(time);
         this.leftSticks.update(time);
         this.road.update(time);
 
-        let updateCamera = false;
-        let fovChange = lerp(this.camera.fov, this.fovTarget, lerpPercentage);
+        const fovChange = lerp(this.camera.fov, this.fovTarget, lerpPercentage);
         if (fovChange !== 0) {
           this.camera.fov += fovChange * delta * 6;
-          updateCamera = true;
+          this.camera.updateProjectionMatrix();
         }
 
         if (this.options.distortion.getJS) {
@@ -635,10 +632,6 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
               this.camera.position.z + distortion.z
             )
           );
-          updateCamera = true;
-        }
-        if (updateCamera) {
-          this.camera.updateProjectionMatrix();
         }
       }
 
@@ -656,17 +649,17 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
 
       dispose() {
         this.disposed = true;
+        this.resizeObserver.disconnect();
 
         if (this.scene) {
-          this.scene.traverse((object: any) => {
-            const obj = object;
-            if (!obj.isMesh) return;
+          this.scene.traverse((obj) => {
+            if (!(obj instanceof THREE.Mesh)) return;
 
             if (obj.geometry) obj.geometry.dispose();
 
             if (obj.material) {
               if (Array.isArray(obj.material)) {
-                obj.material.forEach((material: any) => material.dispose());
+                obj.material.forEach((material: THREE.Material) => material.dispose());
               } else {
                 obj.material.dispose();
               }
@@ -725,75 +718,22 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
       tick() {
         if (this.disposed) return;
 
-        if (!this.hasValidSize) {
-          const w = this.container.offsetWidth;
-          const h = this.container.offsetHeight;
-          if (w > 0 && h > 0) {
-            this.renderer.setSize(w, h, false);
-            this.camera.aspect = w / h;
-            this.camera.updateProjectionMatrix();
-            if (this.composer) {
-              try {
-                this.composer.setSize(w, h);
-              } catch {}
-            }
-            this.hasValidSize = true;
-          } else {
-            requestAnimationFrame(this.tick);
-            return;
-          }
-        }
-
-        if (resizeRendererToDisplaySize(this.renderer, this.setSize)) {
-          const canvas = this.renderer.domElement;
-          if (this.hasValidSize) {
-            this.camera.aspect = canvas.clientWidth / canvas.clientHeight;
-            this.camera.updateProjectionMatrix();
-          }
-        }
-
+        const delta = this.clock.getDelta();
         if (this.hasValidSize) {
-          const delta = this.clock.getDelta();
-          this.render(delta);
           this.update(delta);
+          this.render(delta);
         }
 
         requestAnimationFrame(this.tick);
       }
     }
 
-    const distortion_uniforms = {
-      uDistortionX: { value: new THREE.Vector2(80, 3) },
-      uDistortionY: { value: new THREE.Vector2(-40, 2.5) }
-    };
-
-    const distortion_vertex = `
-      #define PI 3.14159265358979
-      uniform vec2 uDistortionX;
-      uniform vec2 uDistortionY;
-      float nsin(float val){
-        return sin(val) * 0.5 + 0.5;
-      }
-      vec3 getDistortion(float progress){
-        progress = clamp(progress, 0., 1.);
-        float xAmp = uDistortionX.r;
-        float xFreq = uDistortionX.g;
-        float yAmp = uDistortionY.r;
-        float yFreq = uDistortionY.g;
-        return vec3( 
-          xAmp * nsin(progress * PI * xFreq - PI / 2.),
-          yAmp * nsin(progress * PI * yFreq - PI / 2.),
-          0.
-        );
-      }
-    `;
-
     const random = (base: number | [number, number]) => {
       if (Array.isArray(base)) return Math.random() * (base[1] - base[0]) + base[0];
       return Math.random() * base;
     };
 
-    const pickRandom = (arr: any) => {
+    const pickRandom = <T,>(arr: T | T[]): T => {
       if (Array.isArray(arr)) return arr[Math.floor(Math.random() * arr.length)];
       return arr;
     };
@@ -806,15 +746,22 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
       return change;
     }
 
-    class CarLights {
-      webgl: any;
-      options: any;
-      colors: any;
-      speed: any;
-      fade: any;
-      mesh: any;
+    function copyInstancedGeometry(geometry: THREE.BufferGeometry) {
+      const instanced = new THREE.InstancedBufferGeometry();
+      instanced.setIndex(geometry.index);
+      for (const [name, attribute] of Object.entries(geometry.attributes)) instanced.setAttribute(name, attribute);
+      return instanced;
+    }
 
-      constructor(webgl: any, options: any, colors: any, speed: any, fade: any) {
+    class CarLights {
+      webgl: App;
+      options: SceneOptions;
+      colors: number | number[];
+      speed: [number, number];
+      fade: THREE.Vector2;
+      mesh?: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+
+      constructor(webgl: App, options: SceneOptions, colors: number | number[], speed: [number, number], fade: THREE.Vector2) {
         this.webgl = webgl;
         this.options = options;
         this.colors = colors;
@@ -824,39 +771,36 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
 
       init() {
         const options = this.options;
-        let curve = new THREE.LineCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1));
-        let geometry = new THREE.TubeGeometry(curve, 40, 1, 8, false);
+        const curve = new THREE.LineCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1));
+        const geometry = new THREE.TubeGeometry(curve, 40, 1, 8, false);
 
-        let instanced = new THREE.InstancedBufferGeometry().copy(geometry as any);
+        const instanced = copyInstancedGeometry(geometry);
         instanced.instanceCount = options.lightPairsPerRoadWay * 2;
 
-        let laneWidth = options.roadWidth / options.lanesPerRoad;
+        const laneWidth = options.roadWidth / options.lanesPerRoad;
 
-        let aOffset: number[] = [];
-        let aMetrics: number[] = [];
-        let aColor: number[] = [];
+        const aOffset: number[] = [];
+        const aMetrics: number[] = [];
+        const aColor: number[] = [];
 
-        let colors = this.colors;
-        if (Array.isArray(colors)) {
-          colors = colors.map((c: any) => new THREE.Color(c));
-        } else {
-          colors = new THREE.Color(colors);
-        }
+        const colors = Array.isArray(this.colors)
+          ? this.colors.map((color) => new THREE.Color(color))
+          : new THREE.Color(this.colors);
 
         for (let i = 0; i < options.lightPairsPerRoadWay; i++) {
-          let radius = random(options.carLightsRadius);
-          let length = random(options.carLightsLength);
-          let speed = random(this.speed);
+          const radius = random(options.carLightsRadius);
+          const length = random(options.carLightsLength);
+          const speed = random(this.speed);
 
-          let carLane = i % options.lanesPerRoad;
+          const carLane = i % options.lanesPerRoad;
           let laneX = carLane * laneWidth - options.roadWidth / 2 + laneWidth / 2;
 
-          let carWidth = random(options.carWidthPercentage) * laneWidth;
-          let carShiftX = random(options.carShiftX) * laneWidth;
+          const carWidth = random(options.carWidthPercentage) * laneWidth;
+          const carShiftX = random(options.carShiftX) * laneWidth;
           laneX += carShiftX;
 
-          let offsetY = random(options.carFloorSeparation) + radius * 1.3;
-          let offsetZ = -random(options.length);
+          const offsetY = random(options.carFloorSeparation) + radius * 1.3;
+          const offsetZ = -random(options.length);
 
           aOffset.push(laneX - carWidth / 2);
           aOffset.push(offsetY);
@@ -874,7 +818,7 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
           aMetrics.push(length);
           aMetrics.push(speed);
 
-          let color = pickRandom(colors);
+          const color = pickRandom(colors);
           aColor.push(color.r);
           aColor.push(color.g);
           aColor.push(color.b);
@@ -888,7 +832,7 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
         instanced.setAttribute('aMetrics', new THREE.InstancedBufferAttribute(new Float32Array(aMetrics), 3, false));
         instanced.setAttribute('aColor', new THREE.InstancedBufferAttribute(new Float32Array(aColor), 3, false));
 
-        let material = new THREE.ShaderMaterial({
+        const material = new THREE.ShaderMaterial({
           fragmentShader: carLightsFragment,
           vertexShader: carLightsVertex,
           transparent: true,
@@ -910,14 +854,15 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
           );
         };
 
-        let mesh = new THREE.Mesh(instanced, material);
+        const mesh = new THREE.Mesh(instanced, material);
         mesh.frustumCulled = false;
         this.webgl.scene.add(mesh);
         this.mesh = mesh;
+        return mesh;
       }
 
       update(time: number) {
-        this.mesh.material.uniforms.uTime.value = time;
+        if (this.mesh) this.mesh.material.uniforms.uTime.value = time;
       }
     }
 
@@ -971,11 +916,11 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
     `;
 
     class LightsSticks {
-      webgl: any;
-      options: any;
-      mesh: any;
+      webgl: App;
+      options: SceneOptions;
+      mesh?: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
 
-      constructor(webgl: any, options: any) {
+      constructor(webgl: App, options: SceneOptions) {
         this.webgl = webgl;
         this.options = options;
       }
@@ -983,28 +928,26 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
       init() {
         const options = this.options;
         const geometry = new THREE.PlaneGeometry(1, 1);
-        let instanced = new THREE.InstancedBufferGeometry().copy(geometry as any);
-        let totalSticks = options.totalSideLightSticks;
+        const instanced = copyInstancedGeometry(geometry);
+        const totalSticks = options.totalSideLightSticks;
         instanced.instanceCount = totalSticks;
 
-        let stickoffset = options.length / (totalSticks - 1);
+        const stickoffset = options.length / (totalSticks - 1);
         const aOffset: number[] = [];
         const aColor: number[] = [];
         const aMetrics: number[] = [];
 
-        let colors = options.colors.sticks;
-        if (Array.isArray(colors)) {
-          colors = colors.map((c: any) => new THREE.Color(c));
-        } else {
-          colors = new THREE.Color(colors);
-        }
+        const sticks = options.colors.sticks;
+        const colors = Array.isArray(sticks)
+          ? sticks.map((color) => new THREE.Color(color))
+          : new THREE.Color(sticks);
 
         for (let i = 0; i < totalSticks; i++) {
-          let width = random(options.lightStickWidth);
-          let height = random(options.lightStickHeight);
+          const width = random(options.lightStickWidth);
+          const height = random(options.lightStickHeight);
           aOffset.push((i - 1) * stickoffset * 2 + stickoffset * Math.random());
 
-          let color = pickRandom(colors);
+          const color = pickRandom(colors);
           aColor.push(color.r);
           aColor.push(color.g);
           aColor.push(color.b);
@@ -1042,10 +985,11 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
         mesh.frustumCulled = false;
         this.webgl.scene.add(mesh);
         this.mesh = mesh;
+        return mesh;
       }
 
       update(time: number) {
-        this.mesh.material.uniforms.uTime.value = time;
+        if (this.mesh) this.mesh.material.uniforms.uTime.value = time;
       }
     }
 
@@ -1101,14 +1045,11 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
     `;
 
     class Road {
-      webgl: any;
-      options: any;
+      webgl: App;
+      options: SceneOptions;
       uTime: { value: number };
-      leftRoadWay: any;
-      rightRoadWay: any;
-      island: any;
 
-      constructor(webgl: any, options: any) {
+      constructor(webgl: App, options: SceneOptions) {
         this.webgl = webgl;
         this.options = options;
         this.uTime = { value: 0 };
@@ -1116,14 +1057,14 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
 
       createPlane(side: number, width: number, isRoad: boolean) {
         const options = this.options;
-        let segments = 100;
+        const segments = 100;
         const geometry = new THREE.PlaneGeometry(
           isRoad ? options.roadWidth : options.islandWidth,
           options.length,
           20,
           segments
         );
-        let uniforms: any = {
+        let uniforms: Record<string, { value: unknown }> = {
           uTravelLength: { value: options.length },
           uColor: { value: new THREE.Color(isRoad ? options.colors.roadColor : options.colors.islandColor) },
           uTime: this.uTime
@@ -1164,9 +1105,9 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
       }
 
       init() {
-        this.leftRoadWay = this.createPlane(-1, this.options.roadWidth, true);
-        this.rightRoadWay = this.createPlane(1, this.options.roadWidth, true);
-        this.island = this.createPlane(0, this.options.islandWidth, false);
+        this.createPlane(-1, this.options.roadWidth, true);
+        this.createPlane(1, this.options.roadWidth, true);
+        this.createPlane(0, this.options.islandWidth, false);
       }
 
       update(time: number) {
@@ -1248,18 +1189,6 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
       }
     `;
 
-    function resizeRendererToDisplaySize(renderer: THREE.WebGLRenderer, setSize: any) {
-      const canvas = renderer.domElement;
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      if (width <= 0 || height <= 0) return false;
-      const needResize = canvas.width !== width || canvas.height !== height;
-      if (needResize) {
-        setSize(width, height, false);
-      }
-      return needResize;
-    }
-
     const container = hyperspeed.current;
     if (!container) return;
 
@@ -1280,11 +1209,17 @@ const Hyperspeed: React.FC<HyperspeedProps> = ({
           : {})
       }
     };
-    options.distortion = distortions[options.distortion] || distortions.turbulentDistortion;
-
-    const myApp = new App(container, options);
-    appRef.current = myApp;
-    myApp.loadAssets().then(() => myApp.init());
+    try {
+      const myApp = new App(container, {
+        ...options,
+        distortion: distortions[options.distortion] ?? distortions.turbulentDistortion,
+      });
+      appRef.current = myApp;
+      myApp.init();
+    } catch {
+      appRef.current?.dispose();
+      appRef.current = null;
+    }
 
     return () => {
       if (appRef.current) {

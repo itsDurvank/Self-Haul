@@ -1,12 +1,13 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import Image from 'next/image';
 import { motion, AnimatePresence } from 'motion/react';
 import { Question } from '@/types/selfhaul';
 import { formatAsText, formatAsMarkdown, downloadFile } from '@/lib/export';
 import { soundEngine } from '@/lib/audio';
-import { Download, Copy, Flame, RotateCcw, Check, FileText, Sparkles, ArrowLeft, ChevronDown, ChevronUp, Send, MessageSquare, History } from 'lucide-react';
+import { Download, Flame, RotateCcw, FileText, Sparkles, ChevronDown, ChevronUp, Send, History } from 'lucide-react';
 import { LiquidGlass } from '@/components/ui/LiquidGlass';
 
 interface ChatMessage {
@@ -15,87 +16,27 @@ interface ChatMessage {
   content: string;
 }
 
-interface SavedSessionEntry {
-  id: string;
-  question: string;
-  rephrasedText: string | null;
-  answer: string | null;
-  skipped: boolean;
-  createdAt: string;
-}
-
-interface SavedSessionGroup {
-  sessionId: string;
-  dateLabel: string;
-  dateIso: string;
-  timestamp: number;
-  entryCount: number;
-  entries: SavedSessionEntry[];
-}
-
 interface ReflectionProps {
   questions: Question[];
-  onBurnAll: () => void;
-  onRestart: () => void;
-  onGoHome?: () => void;
-  onRequestAIInsight?: () => Promise<string | null>;
+  userId: string;
+  onBurnAll: () => Promise<boolean>;
+  onOpenHistory: () => void;
+  onRestart: () => Promise<void>;
+  onRequestAIInsight: () => Promise<string>;
 }
 
-export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, onRestart, onGoHome, onRequestAIInsight }) => {
-  const [copied, setCopied] = useState(false);
+export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBurnAll, onRestart, onOpenHistory, onRequestAIInsight }) => {
   const [isBurning, setIsBurning] = useState(false);
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
   const [insightModalOpen, setInsightModalOpen] = useState(false);
   const [insightLoading, setInsightLoading] = useState(false);
   const [insightResult, setInsightResult] = useState<string | null>(null);
+  const [insightError, setInsightError] = useState('');
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
+  const [chatError, setChatError] = useState('');
   const [isSendingChat, setIsSendingChat] = useState(false);
   const chatScrollRef = React.useRef<HTMLDivElement | null>(null);
-
-  const [sessionsModalOpen, setSessionsModalOpen] = useState(false);
-  const [sessionsLoading, setSessionsLoading] = useState(false);
-  const [sessionsList, setSessionsList] = useState<SavedSessionGroup[]>([]);
-  const [sessionsExpandedMap, setSessionsExpandedMap] = useState<Record<string, boolean>>({});
-  const [selectedSession, setSelectedSession] = useState<SavedSessionGroup | null>(null);
-
-  const handleOpenSessions = async () => {
-    soundEngine.playButtonClickSound();
-    setSelectedSession(null);
-    setSessionsModalOpen(true);
-    setSessionsLoading(true);
-    try {
-      if (questions.length > 0) {
-        await fetch('/api/sessions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            questions: questions.map((q) => ({
-              id: q.id,
-              text: q.text,
-              rephrasedText: q.rephrasedText,
-              answer: q.answer || (q.skipped ? '[Skipped]' : null),
-            })),
-          }),
-        }).catch(() => {});
-      }
-
-      const res = await fetch('/api/sessions');
-      if (res.ok) {
-        const data = await res.json();
-        setSessionsList(data.sessions || []);
-      }
-    } catch (err) {
-      console.warn('Failed to load sessions:', err);
-    } finally {
-      setSessionsLoading(false);
-    }
-  };
-
-  const toggleSessionEntryExpand = (entryId: string) => {
-    soundEngine.playButtonClickSound();
-    setSessionsExpandedMap((prev) => ({ ...prev, [entryId]: !prev[entryId] }));
-  };
 
   const scrollToBottom = () => {
     setTimeout(() => {
@@ -108,17 +49,13 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
   const handleRequestInsight = async () => {
     soundEngine.playButtonClickSound();
     setInsightModalOpen(true);
-    if (insightResult) return; // Already fetched for this session
+    if (insightResult || insightLoading) return; // Already fetched for this session
     setInsightLoading(true);
     try {
-      if (onRequestAIInsight) {
-        const text = await onRequestAIInsight();
-        setInsightResult(text || 'No pattern gap identified in this session.');
-      } else {
-        setInsightResult('AI Insight service unavailable.');
-      }
-    } catch (e) {
-      setInsightResult('Unable to generate AI Insight.');
+      setInsightError('');
+      setInsightResult(await onRequestAIInsight());
+    } catch (error) {
+      setInsightError(error instanceof Error ? error.message : 'Unable to generate AI Insight.');
     } finally {
       setInsightLoading(false);
     }
@@ -130,6 +67,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
 
     soundEngine.playEnterKeySound();
     setChatInput('');
+    setChatError('');
 
     const userMsg: ChatMessage = {
       id: crypto.randomUUID(),
@@ -148,14 +86,15 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          messages: newHistory.map((m) => ({ role: m.role, content: m.content })),
+          userId,
+          messages: newHistory.slice(-20).map((m) => ({ role: m.role, content: m.content })),
           questionIds,
           initialInsight: insightResult,
         }),
       });
 
-      if (!res.ok) throw new Error('Chat request failed');
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Chat request failed.');
 
       if (data.reply) {
         setChatMessages((prev) => [
@@ -169,15 +108,10 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
         soundEngine.playAstralChime();
         scrollToBottom();
       }
-    } catch (err) {
-      setChatMessages((prev) => [
-        ...prev,
-        {
-          id: crypto.randomUUID(),
-          role: 'assistant',
-          content: 'Unable to reach the Socratic Inquirer right now. Please try again in a moment.',
-        },
-      ]);
+    } catch (error) {
+      setChatMessages((previous) => previous.filter((message) => message.id !== userMsg.id));
+      setChatInput(textToSend);
+      setChatError(error instanceof Error ? error.message : 'Chat request failed. Try again.');
     } finally {
       setIsSendingChat(false);
       scrollToBottom();
@@ -187,14 +121,6 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
   const toggleExpand = (id: string) => {
     soundEngine.playButtonClickSound();
     setExpandedMap((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const handleCopy = () => {
-    soundEngine.playButtonClickSound();
-    const text = formatAsText(questions);
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDownloadTxt = () => {
@@ -214,31 +140,21 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
     soundEngine.playButtonClickSound();
 
     setTimeout(() => {
-      onBurnAll();
+      void onBurnAll().then((didBurn) => {
+        if (!didBurn) setIsBurning(false);
+      }).catch(() => setIsBurning(false));
     }, 1800);
   };
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (selectedSession) {
-          setSelectedSession(null);
-        } else if (sessionsModalOpen) {
-          setSessionsModalOpen(false);
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedSession, sessionsModalOpen]);
 
   return (
     <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-between p-4 sm:p-10 bg-[#030306] text-zinc-100 overflow-x-hidden select-none">
       {/* Full Screen Background Image (result.png) */}
       <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-        <img
+        <Image
           src="/media/images/result.png"
-          alt="Background Statue"
+          alt=""
+          fill
+          sizes="100vw"
           className="w-full h-full object-cover object-center filter contrast-110 brightness-[0.6] opacity-90"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#030306]/60 via-transparent to-[#030306]/85" />
@@ -334,7 +250,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
                       ORIGINAL DOUBT
                     </span>
                     <div className={`text-sm sm:text-base font-sans text-zinc-200 font-normal leading-relaxed ${!isExpanded ? 'line-clamp-1' : ''}`}>
-                      "{q.text}"
+                      &ldquo;{q.text}&rdquo;
                     </div>
                   </div>
 
@@ -417,7 +333,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
             elasticity={0.25}
             padding="9px 20px"
             glowOnHoverOnly={true}
-            onClick={handleOpenSessions}
+            onClick={onOpenHistory}
             style={{
               background: 'radial-gradient(circle at 50% 0%, rgba(35, 40, 52, 0.75) 0%, rgba(12, 14, 20, 0.85) 100%)',
               boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.4)',
@@ -482,7 +398,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
             glowOnHoverOnly={true}
             onClick={() => {
               soundEngine.playButtonClickSound();
-              onRestart();
+              void onRestart().catch(() => undefined);
             }}
             style={{
               background: 'radial-gradient(circle at 50% 0%, rgba(35, 40, 52, 0.75) 0%, rgba(12, 14, 20, 0.85) 100%)',
@@ -557,7 +473,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
                   <div className="flex items-center justify-between border-b border-white/15 pb-3 shrink-0">
                     <div className="flex items-center gap-2 text-xs tracking-[0.25em] uppercase text-zinc-200 font-mono bg-black/60 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/10 shadow-lg">
                       <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
-                      <span>AI INSIGHT & SOCRATIC MIRROR</span>
+                      <span>AI INSIGHT</span>
                     </div>
                     <button
                       onClick={() => setInsightModalOpen(false)}
@@ -571,21 +487,26 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
                     <div className="py-16 flex flex-col items-center justify-center space-y-4">
                       <div className="w-9 h-9 rounded-full border-2 border-white/20 border-t-white animate-spin" />
                       <span className="text-xs font-mono text-zinc-100 tracking-wider animate-pulse">
-                        Analyzing longitudinal vector patterns & gap dynamics...
+                        Looking at the thoughts in your ritual…
                       </span>
+                    </div>
+                  ) : insightError ? (
+                    <div className="py-12 text-center">
+                      <p className="text-sm text-red-300" role="alert">{insightError}</p>
+                      <button type="button" className="mt-4 underline" onClick={() => void handleRequestInsight()}>Retry</button>
                     </div>
                   ) : (
                     <>
-                      {/* Scrollable Chat & Diagnosis Area */}
+                      {/* Scrollable reflection and chat */}
                       <div
                         ref={chatScrollRef}
                         className="flex-1 overflow-y-auto space-y-4 pr-1 custom-scrollbar max-h-[58dvh] sm:max-h-[62dvh]"
                       >
-                        {/* Initial Diagnostic Insight Box */}
+                        {/* Opening reflection */}
                         <div className="p-4 sm:p-5 rounded-2xl bg-black/45 border border-cyan-500/25 shadow-inner space-y-2">
                           <div className="flex items-center gap-2 text-[10px] font-mono tracking-widest text-cyan-300 uppercase font-semibold">
                             <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                            <span>SESSION DIAGNOSTIC GAP ANALYSIS</span>
+                            <span>THOUGHTS FROM THIS RITUAL</span>
                           </div>
                           <div className="text-sm sm:text-base font-sans text-zinc-100 leading-relaxed whitespace-pre-wrap">
                             {insightResult}
@@ -620,7 +541,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
                               <div className="p-3.5 rounded-2xl bg-black/60 border border-white/10 flex items-center gap-2">
                                 <div className="w-4 h-4 rounded-full border-2 border-cyan-400/30 border-t-cyan-400 animate-spin" />
                                 <span className="text-xs font-mono text-zinc-300 animate-pulse">
-                                  Consulting vector memory & synthesizing...
+                                  Reflecting…
                                 </span>
                               </div>
                             </div>
@@ -628,6 +549,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
                         </div>
                       </div>
 
+                      {chatError && <p className="text-xs text-red-300" role="alert">{chatError}</p>}
                       {/* Bottom Chat Input Bar */}
                       <form
                         onSubmit={(e) => {
@@ -638,9 +560,10 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
                       >
                         <input
                           type="text"
+                          maxLength={10_000}
                           value={chatInput}
                           onChange={(e) => setChatInput(e.target.value)}
-                          placeholder="Reply, challenge, or ask the Socratic mirror..."
+                          placeholder="What thought keeps coming back?"
                           disabled={isSendingChat}
                           className="flex-1 px-4 py-2.5 rounded-xl bg-black/50 border border-white/15 focus:border-cyan-400/60 text-white placeholder-zinc-400 text-sm font-sans focus:outline-none transition-colors"
                         />
@@ -656,9 +579,6 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
                     </>
                   )}
 
-                  <div className="text-[10px] font-mono text-zinc-400 text-center shrink-0">
-                    Context calibrated across your longitudinal vector memory
-                  </div>
                 </div>
               </LiquidGlass>
             </motion.div>
@@ -666,268 +586,6 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, onBurnAll, on
         )}
       </AnimatePresence>
 
-      {/* Sessions Full-Screen View */}
-      <AnimatePresence>
-        {sessionsModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            className="fixed inset-0 z-50 bg-[#030306] overflow-y-auto custom-scrollbar flex flex-col text-white select-none"
-          >
-
-            {/* SCREEN 1: THE SESSIONS GRID (Strictly just boxes) */}
-            {!selectedSession ? (
-              <div className="relative z-10 w-full min-h-screen flex flex-col px-6 py-8 sm:px-12 sm:py-10 lg:px-16 lg:py-12">
-                {/* Top Navigation Bar: "SESSIONS" matching the Private Ritual pill & Portal font */}
-                <div className="w-full flex items-center justify-between pb-6 border-b border-white/10 shrink-0">
-                  <div className="inline-flex items-center gap-2.5 px-5 py-2 rounded-full bg-black/50 backdrop-blur-xl border border-white/15 shadow-[0_4px_20px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.2)]">
-                    <Sparkles className="w-3.5 h-3.5 text-zinc-200 shrink-0" />
-                    <h1 className="text-xs sm:text-sm md:text-base font-mono font-medium tracking-[0.3em] uppercase text-white">
-                      SESSIONS
-                    </h1>
-                  </div>
-                </div>
-
-                {/* Content: Grid of strictly just boxes */}
-                <div className="w-full flex-1 mt-8">
-                  {sessionsLoading ? (
-                    <div className="w-full py-32 flex flex-col items-center justify-center space-y-4">
-                      <div className="w-8 h-8 rounded-full border-2 border-white/20 border-t-white animate-spin" />
-                      <span className="text-xs font-mono text-zinc-300 tracking-[0.25em] uppercase">
-                        Loading archives...
-                      </span>
-                    </div>
-                  ) : sessionsList.length === 0 ? (
-                    <div className="w-full py-32 flex flex-col items-center justify-center text-center space-y-3">
-                      <History className="w-12 h-12 text-zinc-500 mb-2" />
-                      <h3 className="text-sm font-mono tracking-[0.2em] uppercase text-zinc-200">No Previous Sessions Yet</h3>
-                      <p className="text-xs font-mono text-zinc-400 max-w-sm">
-                        Complete your doubts and reflections to archive them here.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="w-full grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 items-start pb-20">
-                      {sessionsList.map((session, sIdx) => (
-                        <motion.div
-                          key={session.sessionId || sIdx}
-                          initial={{ opacity: 0, y: 15 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: sIdx * 0.05 }}
-                          whileHover={{ scale: 1.02, y: -2 }}
-                          whileTap={{ scale: 0.98 }}
-                          onClick={() => {
-                            soundEngine.playButtonClickSound();
-                            setSelectedSession(session);
-                          }}
-                          className="cursor-pointer group"
-                        >
-                          <LiquidGlass
-                            aberrationIntensity={1.5}
-                            blurAmount={0.06}
-                            borderRadius={24}
-                            displacementScale={30}
-                            elasticity={0.2}
-                            padding="24px 26px"
-                            saturation={120}
-                            glowOnHoverOnly={true}
-                            style={{
-                              background: 'radial-gradient(circle at 50% 0%, rgba(35, 40, 52, 0.75) 0%, rgba(12, 14, 20, 0.9) 100%)',
-                              boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.2), 0 10px 30px rgba(0, 0, 0, 0.7)',
-                            }}
-                            className="w-full min-h-[140px] sm:min-h-[155px] border border-white/15 group-hover:border-white/40 transition-all duration-300 flex flex-col justify-between"
-                          >
-                            <div className="w-full flex flex-col justify-between h-full space-y-6 text-left">
-                              {/* Top-Left Date (strictly matching the Paint sketch) */}
-                              <div className="space-y-1.5">
-                                <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-[0.3em] block font-semibold">
-                                  DATE
-                                </span>
-                                <h3 className="text-sm sm:text-base font-mono font-semibold tracking-[0.15em] uppercase text-white group-hover:text-zinc-100 transition-colors">
-                                  {session.dateLabel}
-                                </h3>
-                              </div>
-
-                              {/* Bottom Footer Info inside Box */}
-                              <div className="flex items-center justify-between pt-3 border-t border-white/10 text-xs font-mono tracking-wider text-zinc-400">
-                                <span>
-                                  {session.entries.length} {session.entries.length === 1 ? 'ENTRY' : 'ENTRIES'}
-                                </span>
-                                <span className="text-white/80 group-hover:text-white transition-colors tracking-widest uppercase">
-                                  [ OPEN ]
-                                </span>
-                              </div>
-                            </div>
-                          </LiquidGlass>
-                        </motion.div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              /* SCREEN 2: DEDICATED SESSION CHAT / DETAILS SCREEN */
-              <div className="relative z-10 w-full min-h-screen flex flex-col px-6 py-8 sm:px-12 sm:py-10 lg:px-16 lg:py-12">
-                {/* Top Header of the Detail Screen */}
-                <div className="w-full flex items-center justify-between pb-6 border-b border-white/10 shrink-0">
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-                    <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-black/50 backdrop-blur-xl border border-white/15 shadow-[0_4px_20px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.2)] w-fit">
-                      <Sparkles className="w-3.5 h-3.5 text-zinc-200" />
-                      <h2 className="text-xs sm:text-sm font-mono font-semibold tracking-[0.25em] uppercase text-white">
-                        {selectedSession.dateLabel}
-                      </h2>
-                    </div>
-                    <span className="text-xs font-mono tracking-wider text-zinc-400">
-                      {selectedSession.entries.length} {selectedSession.entries.length === 1 ? 'entry' : 'entries'} in this ritual
-                    </span>
-                  </div>
-
-                </div>
-
-                {/* Scrollable Q&A Cards matching reviewing section UI */}
-                <div className="w-full max-w-3xl mx-auto my-6 space-y-4 pb-24">
-                  {selectedSession.entries.map((entry, idx) => {
-                    const isExpanded = !!sessionsExpandedMap[entry.id];
-
-                    return (
-                      <motion.div
-                        key={entry.id}
-                        initial={{ opacity: 0, y: 15 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: idx * 0.05 }}
-                      >
-                        <LiquidGlass
-                          aberrationIntensity={1.5}
-                          blurAmount={0.04}
-                          borderRadius={20}
-                          displacementScale={30}
-                          elasticity={0.2}
-                          padding="20px 24px"
-                          saturation={120}
-                          glowOnHoverOnly={true}
-                          onClick={() => toggleSessionEntryExpand(entry.id)}
-                          style={{
-                            background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%)',
-                            boxShadow: 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.4), 0 10px 30px rgba(0, 0, 0, 0.3)',
-                          }}
-                          className="w-full border border-white/25 hover:border-white/45 transition-all duration-300 cursor-pointer"
-                        >
-                          <div className="w-full flex flex-col space-y-3 text-left">
-                            {/* Card Header: ENTRY # & Expand Toggle (pure white text) */}
-                            <div className="flex items-center justify-between gap-4 pb-0.5 border-b border-white/10 pb-2">
-                              <span className="text-xs font-mono font-semibold text-white uppercase tracking-[0.2em]">
-                                ENTRY {idx + 1}
-                              </span>
-                              <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-mono text-zinc-400">
-                                  {isExpanded ? 'Collapse' : 'Tap to expand'}
-                                </span>
-                                {isExpanded ? (
-                                  <ChevronUp className="w-4 h-4 text-white" />
-                                ) : (
-                                  <ChevronDown className="w-4 h-4 text-zinc-400" />
-                                )}
-                              </div>
-                            </div>
-
-                            {/* 1. ORIGINAL DOUBT */}
-                            <div className="space-y-1">
-                              <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-widest font-semibold block">
-                                ORIGINAL DOUBT
-                              </span>
-                              <div className={`text-sm sm:text-base font-sans text-zinc-200 font-normal leading-relaxed ${!isExpanded ? 'line-clamp-1' : ''}`}>
-                                "{entry.question}"
-                              </div>
-                            </div>
-
-                            {/* Animated Expandable Narration & Response */}
-                            <AnimatePresence>
-                              {isExpanded && (
-                                <motion.div
-                                  initial={{ opacity: 0, height: 0 }}
-                                  animate={{ opacity: 1, height: 'auto' }}
-                                  exit={{ opacity: 0, height: 0 }}
-                                  transition={{ duration: 0.25 }}
-                                  className="space-y-3 pt-2 border-t border-white/10 overflow-hidden"
-                                >
-                                  {/* 2. THIRD-PERSON NARRATION */}
-                                  {entry.rephrasedText && (
-                                    <div className="space-y-1 bg-white/[0.03] p-3 rounded-xl border border-white/10">
-                                      <span className="text-[10px] font-mono text-white uppercase tracking-widest font-semibold block">
-                                        THIRD-PERSON NARRATION
-                                      </span>
-                                      <p className="text-sm font-serif italic text-zinc-200 leading-relaxed">
-                                        {entry.rephrasedText}
-                                      </p>
-                                    </div>
-                                  )}
-
-                                  {/* 3. YOUR RESPONSE */}
-                                  <div className="space-y-1 bg-white/[0.02] p-3 rounded-xl border border-white/5">
-                                    <span className="text-[10px] font-mono text-white uppercase tracking-widest font-semibold block">
-                                      YOUR RESPONSE
-                                    </span>
-                                    {entry.skipped ? (
-                                      <p className="text-sm font-sans italic text-zinc-400">[Skipped]</p>
-                                    ) : entry.answer ? (
-                                      <p className="text-sm sm:text-base font-sans text-zinc-100 leading-relaxed whitespace-pre-wrap">
-                                        {entry.answer}
-                                      </p>
-                                    ) : (
-                                      <p className="text-sm font-sans italic text-zinc-400">[No response provided]</p>
-                                    )}
-                                  </div>
-                                </motion.div>
-                              )}
-                            </AnimatePresence>
-                          </div>
-                        </LiquidGlass>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Bottom-Left Floating Back Button: hierarchically takes user back to sessions preview or back to ritual */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 12 }}
-              whileHover={{ scale: 1.05, y: -2 }}
-              whileTap={{ scale: 0.93, y: 1 }}
-              transition={{ type: 'spring', stiffness: 450, damping: 20 }}
-              className="fixed bottom-6 left-6 sm:bottom-8 sm:left-8 z-50 pointer-events-auto"
-            >
-              <LiquidGlass
-                aberrationIntensity={1.5}
-                blurAmount={0.08}
-                borderRadius={999}
-                displacementScale={30}
-                elasticity={0.25}
-                padding="12px"
-                onClick={() => {
-                  soundEngine.playButtonClickSound();
-                  if (selectedSession) {
-                    setSelectedSession(null);
-                  } else {
-                    setSessionsModalOpen(false);
-                  }
-                }}
-                style={{
-                  background: 'radial-gradient(circle at 50% 0%, rgba(35, 40, 52, 0.75) 0%, rgba(12, 14, 20, 0.85) 100%)',
-                  boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.4)',
-                }}
-                className="flex items-center justify-center text-zinc-200 hover:text-white cursor-pointer transition-all duration-300 focus:outline-none border border-white/25 hover:border-white/50 shadow-2xl"
-                title={selectedSession ? 'Back to Sessions Preview' : 'Back to Ritual Review'}
-              >
-                <ArrowLeft className="w-5 h-5 text-zinc-100" />
-              </LiquidGlass>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 };

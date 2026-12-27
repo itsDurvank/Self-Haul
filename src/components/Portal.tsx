@@ -9,10 +9,11 @@ import { motion } from 'motion/react';
 
 interface PortalProps {
   questions?: Question[];
+  soundOn: boolean;
   onComplete: () => void;
 }
 
-export const Portal: React.FC<PortalProps> = ({ questions = [], onComplete }) => {
+export const Portal: React.FC<PortalProps> = ({ questions = [], soundOn, onComplete }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const total = questions.length;
@@ -23,8 +24,6 @@ export const Portal: React.FC<PortalProps> = ({ questions = [], onComplete }) =>
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.currentTime = 0;
-      videoRef.current.muted = false;
-      videoRef.current.volume = 1.0;
       const playPromise = videoRef.current.play();
       if (playPromise !== undefined) {
         playPromise.catch(() => {
@@ -39,7 +38,6 @@ export const Portal: React.FC<PortalProps> = ({ questions = [], onComplete }) =>
   }, []);
 
   const handleSkip = () => {
-    if (isRephrasing) return; // Locked while rephrasing
     soundEngine.playButtonClickSound();
     onComplete();
   };
@@ -49,9 +47,11 @@ export const Portal: React.FC<PortalProps> = ({ questions = [], onComplete }) =>
       <video
         ref={videoRef}
         autoPlay
+        muted={!soundOn}
         playsInline
         preload="auto"
         onEnded={onComplete}
+        onError={onComplete}
         className="w-full h-full object-cover"
       >
         <source src="/media/video/transition-video.mp4" type="video/mp4" />
@@ -66,7 +66,7 @@ export const Portal: React.FC<PortalProps> = ({ questions = [], onComplete }) =>
           displacementScale={35}
           elasticity={isRephrasing ? 0 : 0.25}
           padding="10px 20px"
-          onClick={isRephrasing ? undefined : handleSkip}
+          onClick={handleSkip}
           style={{
             background: isRephrasing
               ? 'radial-gradient(circle at 50% 0%, rgba(20, 25, 40, 0.75) 0%, rgba(10, 15, 25, 0.9) 100%)'
@@ -74,7 +74,7 @@ export const Portal: React.FC<PortalProps> = ({ questions = [], onComplete }) =>
             boxShadow: isRephrasing
               ? 'inset 0 1px 1px rgba(255, 255, 255, 0.1), 0 4px 15px rgba(0, 0, 0, 0.5)'
               : 'inset 0 1px 1px rgba(147, 197, 253, 0.3), 0 4px 20px rgba(15, 23, 42, 0.6)',
-            cursor: isRephrasing ? 'not-allowed' : 'pointer',
+            cursor: 'pointer',
             opacity: isRephrasing ? 0.75 : 1,
           }}
           className={`text-xs font-mono font-semibold tracking-widest ${
@@ -87,7 +87,7 @@ export const Portal: React.FC<PortalProps> = ({ questions = [], onComplete }) =>
             ) : (
               <FastForward className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
             )}
-            <span>{isRephrasing ? 'REPHRASING IN PROGRESS...' : 'SKIP TRANSITION'}</span>
+            <span>SKIP TRANSITION</span>
           </div>
         </LiquidGlass>
 

@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState } from 'react';
 
-export interface LiquidGlassProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface LiquidGlassProps extends React.HTMLAttributes<HTMLElement> {
   children: React.ReactNode;
   aberrationIntensity?: number;
   blurAmount?: number;
@@ -17,24 +17,28 @@ export interface LiquidGlassProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export const LiquidGlass: React.FC<LiquidGlassProps> = ({
   children,
-  aberrationIntensity = 2,
   blurAmount = 0.08,
   borderRadius = 100,
-  displacementScale = 50,
   elasticity = 0.3,
   padding = '14px 24px',
   saturation = 140,
-  mode = 'standard',
   glowOnHoverOnly = false,
   className = '',
   style,
-  ...props
+  ...elementProps
 }) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  // Keep optional effect settings out of the native element's attributes.
+  delete elementProps.aberrationIntensity;
+  delete elementProps.displacementScale;
+  delete elementProps.mode;
+
+  const containerRef = useRef<HTMLElement | null>(null);
+  const interactive = Boolean(elementProps.onClick);
+  const Element = interactive ? 'button' : 'div';
   const [mousePos, setMousePos] = useState({ x: 0.5, y: 0.5 });
   const [isHovered, setIsHovered] = useState(false);
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width;
@@ -52,8 +56,9 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
   const offsetY = (mousePos.y - 0.5) * 15 * elasticity;
 
   return (
-    <div
-      ref={containerRef}
+    <Element
+      ref={(element: HTMLElement | null) => { containerRef.current = element; }}
+      type={interactive ? 'button' : undefined}
       onMouseMove={handleMouseMove}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -66,8 +71,8 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
         transition: isHovered ? 'transform 0.1s ease-out' : 'transform 0.5s ease-out',
         ...style,
       }}
-      className={`relative overflow-hidden ${style?.background ? '' : 'bg-white/5'} border border-white/20 ${style?.boxShadow || className.includes('shadow-') ? '' : 'shadow-[inset_0_1px_1px_rgba(255,255,255,0.4)]'} ${className}`}
-      {...props}
+      className={`relative overflow-hidden ${interactive ? 'text-inherit focus-visible:!outline-2 focus-visible:!outline-offset-2 focus-visible:!outline-cyan-200' : ''} ${style?.background ? '' : 'bg-white/5'} border border-white/20 ${style?.boxShadow || className.includes('shadow-') ? '' : 'shadow-[inset_0_1px_1px_rgba(255,255,255,0.4)]'} ${className}`}
+      {...elementProps}
     >
       {/* Liquid Refractive Edge Glow & Chromatic Aberration Rim */}
       <div
@@ -86,7 +91,7 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
       <div className="relative z-10 w-full h-full flex items-center justify-center">
         {children}
       </div>
-    </div>
+    </Element>
   );
 };
 

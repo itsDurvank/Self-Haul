@@ -16,11 +16,16 @@ export async function GET(request: Request) {
     targetOrigin = `${protocol}://${cleanHost}`;
   }
 
-  const redirectUrl = `${targetOrigin}${next}`;
+  const destination = new URL(next, targetOrigin);
+  const redirectUrl = destination.origin === targetOrigin ? destination : new URL('/', targetOrigin);
 
   if (code) {
     const cookieStore = await cookies();
-    const response = NextResponse.redirect(redirectUrl);
+    // The legacy service worker cached "/" by URL and could serve an old app after sign-in.
+    const signedInUrl = new URL(redirectUrl);
+    if (signedInUrl.pathname === '/') signedInUrl.searchParams.set('signed-in', '1');
+    const response = NextResponse.redirect(signedInUrl);
+    response.headers.set('Cache-Control', 'private, no-store');
 
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -47,5 +52,7 @@ export async function GET(request: Request) {
     console.error('Supabase exchangeCodeForSession error:', error);
   }
 
-  return NextResponse.redirect(`${targetOrigin}/`);
+  const response = NextResponse.redirect(`${targetOrigin}/`);
+  response.headers.set('Cache-Control', 'private, no-store');
+  return response;
 }

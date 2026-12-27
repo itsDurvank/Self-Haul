@@ -56,6 +56,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onGoBa
         email: email.trim(),
         password,
         options: {
+          emailRedirectTo: new URL('/auth/callback', window.location.origin).toString(),
           data: {
             full_name: finalMoniker,
             moniker: finalMoniker,
@@ -66,8 +67,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onGoBa
 
       if (error) throw error;
 
-      if (data.session) {
-        await supabase.auth.setSession(data.session);
+      if (!data.session) {
+        setSuccessMsg('Check your email to confirm your account and continue.');
+        return;
       }
 
       if (data.user) {
@@ -78,19 +80,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onGoBa
         });
 
         setSuccessMsg('Account created successfully! Welcome to Self-Haul.');
-        setTimeout(() => {
-          onLoginSuccess({
-            id: data.user!.id,
-            email: data.user!.email || email,
-            fullName: finalMoniker,
-            moniker: finalMoniker,
-          });
-        }, 800);
+        onLoginSuccess({
+          id: data.user.id,
+          email: data.user.email || email,
+          fullName: finalMoniker,
+          moniker: finalMoniker,
+        });
       }
     } catch (err: unknown) {
       let message = err instanceof Error ? err.message : 'Sign up failed.';
       if (message.toLowerCase().includes('rate limit') || message.toLowerCase().includes('rate_limit')) {
-        message = 'Email rate limit reached. Turn off "Confirm email" in Supabase Auth Settings or wait a few minutes.';
+        message = 'Too many email requests. Wait a few minutes and try again.';
       }
       setErrorMsg(message);
     } finally {
@@ -125,7 +125,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onGoBa
         // Attempt magic link if no password provided
         const { error } = await supabase.auth.signInWithOtp({
           email: email.trim(),
-          options: { emailRedirectTo: `${getOrigin()}` },
+          options: { emailRedirectTo: `${getOrigin()}/auth/callback` },
         });
         if (error) throw error;
         setSuccessMsg('Magic link sent! Check your email inbox to sign in.');
@@ -150,7 +150,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onGoBa
     } catch (err: unknown) {
       let message = err instanceof Error ? err.message : 'An error occurred during authentication.';
       if (message.toLowerCase().includes('rate limit') || message.toLowerCase().includes('rate_limit')) {
-        message = 'Email rate limit reached. Turn off "Confirm email" in Supabase Auth Settings or wait a few minutes.';
+        message = 'Too many email requests. Wait a few minutes and try again.';
       }
       setErrorMsg(message);
     } finally {

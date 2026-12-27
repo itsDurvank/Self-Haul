@@ -1,4 +1,12 @@
-import { AnswerDeltas } from '../../types/selfhaul.js';
+import type { AnswerDeltas, ExtractedAnswerAnalysis, ExtractedQuestionAnalysis } from '../../types/selfhaul.js';
+
+interface LegacyQuestionAnalysis extends ExtractedQuestionAnalysis {
+  cognitive_state?: { locus_of_control?: string; self_efficacy?: number };
+  behavioral_state?: { action_orientation?: string; resolution_status?: string; coping_response?: string };
+  self_relation?: { self_talk_valence?: string };
+  emotional_state?: { overall_intensity?: number };
+  gap_indicators?: { responsibility_gap?: number };
+}
 
 /**
  * Step 3: Math Per Entry (Application Code, No LLM)
@@ -6,8 +14,8 @@ import { AnswerDeltas } from '../../types/selfhaul.js';
  * Null rule: If either side is null, the delta is null. Never convert null to 0.
  */
 export function computeDeltas(
-  question: any,
-  answer: any
+  question: LegacyQuestionAnalysis,
+  answer: ExtractedAnswerAnalysis
 ): AnswerDeltas {
   const locusMap: Record<string, number> = { internal: 1, mixed: 0, external: -1 };
   const actionMap: Record<string, number> = { 'action-taken': 2, 'intention-stated': 1, 'rumination-only': 0 };
@@ -16,7 +24,7 @@ export function computeDeltas(
   const copingMap: Record<string, number> = { 'problem-focused': 1, 'emotion-focused': 0, avoidant: -1 };
 
   const calcDelta = (qVal: number | null | undefined, aVal: number | null | undefined): number | null => {
-    if (qVal === null || qVal === undefined || aVal === null || aVal === undefined) {
+    if (typeof qVal !== 'number' || !Number.isFinite(qVal) || typeof aVal !== 'number' || !Number.isFinite(aVal)) {
       return null;
     }
     return aVal - qVal;
@@ -59,7 +67,7 @@ export function computeDeltas(
     self_talk_delta: calcDelta(qSelfTalk, answer?.self_talk_valence),
     resolution_delta: calcDelta(qResolution, answer?.resolution_status),
     coping_delta: calcDelta(qCoping, answer?.coping_orientation),
-    action_specificity: typeof answer?.action_specificity === 'number' ? answer.action_specificity : 0,
-    engaged_with_prompt: answer?.engaged_with_prompt !== false,
+    action_specificity: answer.action_specificity,
+    engaged_with_prompt: answer.engaged_with_prompt,
   };
 }

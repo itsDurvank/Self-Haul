@@ -1,21 +1,20 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Cormorant_Garamond, Geist } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import { cn } from "@/lib/utils";
 
-const geist = Geist({subsets:['latin'],variable:'--font-sans'});
+const geist = localFont({ src: './fonts/geist.woff2', weight: '100 900', variable: '--font-geist' });
 
-const cormorant = Cormorant_Garamond({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-serif',
+const cormorant = localFont({
+  src: './fonts/cormorant-garamond.woff2',
+  weight: '400 700',
+  variable: '--font-cormorant',
 });
 
 export const metadata: Metadata = {
   title: 'Self-Haul — A Private Ritual',
   description: 'You already know the questions. Put them down. A private ritual to dump pressing questions into the void and answer them yourself.',
   keywords: ['reflection', 'journal', 'mindfulness', 'self-inquiry', 'pwa', 'privacy-first'],
-  manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
@@ -37,8 +36,6 @@ export const viewport: Viewport = {
   themeColor: '#030306',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
 };
 
 export default function RootLayout({
@@ -46,15 +43,10 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const workerScript = process.env.NODE_ENV === 'development' ? '/sw.js?dev=1' : '/sw.js';
+
   return (
     <html lang="en" className={cn("dark", "h-full", cormorant.variable, "font-sans", geist.variable)}>
-      <head>
-        <link rel="manifest" href="/manifest.json" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <meta name="theme-color" content="#030306" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-      </head>
       <body className="h-full bg-[#030306] text-zinc-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
         {children}
         <script
@@ -62,7 +54,19 @@ export default function RootLayout({
             __html: `
               if ('serviceWorker' in navigator) {
                 window.addEventListener('load', function() {
-                  navigator.serviceWorker.register('/sw.js').catch(function(err) {
+                  const worker = navigator.serviceWorker;
+                  const script = ${JSON.stringify(workerScript)};
+                  const scriptUrl = new URL(script, window.location.origin).href;
+                  if (script.includes('?dev=1') && worker.controller && worker.controller.scriptURL !== scriptUrl) {
+                    const reload = function() {
+                      if (worker.controller?.scriptURL === scriptUrl) {
+                        worker.removeEventListener('controllerchange', reload);
+                        window.location.reload();
+                      }
+                    };
+                    worker.addEventListener('controllerchange', reload);
+                  }
+                  worker.register(script, { updateViaCache: 'none' }).catch(function(err) {
                     console.log('ServiceWorker registration failed: ', err);
                   });
                 });

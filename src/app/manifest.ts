@@ -6,6 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: 'Self-Haul',
     description: 'You already know the questions. Put them down. A private ritual to dump pressing questions into the void and answer them yourself.',
     start_url: '/',
+    id: '/',
     display: 'standalone',
     background_color: '#030306',
     theme_color: '#030306',

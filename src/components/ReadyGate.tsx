@@ -48,13 +48,16 @@ const HYPERSPEED_OPTIONS = {
 
 const requestFullscreen = () => {
   try {
-    const el = document.documentElement as any;
+    const el = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+      msRequestFullscreen?: () => Promise<void> | void;
+    };
     if (el.requestFullscreen) {
       el.requestFullscreen().catch(() => {});
     } else if (el.webkitRequestFullscreen) {
-      el.webkitRequestFullscreen().catch(() => {});
+      void Promise.resolve(el.webkitRequestFullscreen()).catch(() => {});
     } else if (el.msRequestFullscreen) {
-      el.msRequestFullscreen().catch(() => {});
+      void Promise.resolve(el.msRequestFullscreen()).catch(() => {});
     }
   } catch {
     // Ignore fullscreen denial/unsupported
@@ -76,7 +79,7 @@ export const ReadyGate: React.FC<ReadyGateProps> = ({
 }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, a, input, textarea'))) {
         soundEngine.playButtonClickSound();
         requestFullscreen();
         onStartPortal();
@@ -88,15 +91,6 @@ export const ReadyGate: React.FC<ReadyGateProps> = ({
 
   return (
     <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-between p-6 sm:p-12 bg-[#030306] text-zinc-100 overflow-hidden select-none">
-      {/* Invisible Preload Video element for 0ms Portal Transition */}
-      <video
-        preload="auto"
-        muted
-        playsInline
-        style={{ display: 'none', position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
-        src="/media/video/transition-video.mp4"
-      />
-
       {/* Hyperspeed Warp Tunnel Background Effect from React Bits */}
       <div className="absolute inset-0 z-0 opacity-85">
         <Hyperspeed effectOptions={HYPERSPEED_OPTIONS} />

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useRef, useState, useMemo } from "react";
-import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { FAMOUS_QUOTES } from "@/data/quotes";
 
@@ -47,234 +46,148 @@ const CELL_TEXT_STYLE: React.CSSProperties = {
 
 // ── Individual Split-Flap Character ───────────────────────────────────
 
-const FlapCell = React.memo(function FlapCell({
-  target,
-  delay,
-  stepMs,
-  flipDuration,
-}: {
-  target: string;
-  delay: number;
-  stepMs: number;
-  flipDuration: number;
-}) {
-  const [current, setCurrent] = useState(" ");
-  const [prev, setPrev] = useState(" ");
-  const [flipId, setFlipId] = useState(0);
-  const [accent, setAccent] = useState<AccentColor | null>(null);
-  const [prevAccent, setPrevAccent] = useState<AccentColor | null>(null);
+const textClass = "absolute inset-x-0 flex select-none items-center justify-center tracking-wider";
+const flapHalf = "absolute inset-x-0 h-[calc(50%-0.5px)] overflow-hidden";
 
-  const curRef = useRef(" ");
-  const tgtRef = useRef<string | null>(null);
-  const accentRef = useRef<AccentColor | null>(null);
-  const startTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (startTimer.current) clearTimeout(startTimer.current);
-    if (stepTimer.current) clearTimeout(stepTimer.current);
-    startTimer.current = null;
-    stepTimer.current = null;
-
-    const normalized = FLAP_CHARS.includes(target.toUpperCase())
-      ? target.toUpperCase()
-      : " ";
-    if (normalized === tgtRef.current) return;
-    tgtRef.current = normalized;
-
-    if (normalized === " " && curRef.current === " ") return;
-
-    const scrambleCount =
-      normalized === " "
-        ? 6 + Math.floor(Math.random() * 6)
-        : 20 + Math.floor(Math.random() * 10);
-
-    const runStep = (i: number) => {
-      const isLast = i === scrambleCount;
-      const ch = isLast
-        ? normalized
-        : FLAP_CHARS[1 + Math.floor(Math.random() * (FLAP_CHARS.length - 1))];
-
-      // Accent color is ONLY applied during flipping, cleared when final character arrives
-      const newAccent = isLast
-        ? null
-        : Math.random() < 0.25
-          ? ACCENT_COLORS[Math.floor(Math.random() * ACCENT_COLORS.length)]
-          : null;
-
-      setPrev(curRef.current);
-      setPrevAccent(accentRef.current);
-      curRef.current = ch;
-      accentRef.current = newAccent;
-      setCurrent(ch);
-      setAccent(newAccent);
-      setFlipId((n) => n + 1);
-
-      if (!isLast) {
-        stepTimer.current = setTimeout(() => runStep(i + 1), stepMs);
-      }
-    };
-
-    startTimer.current = setTimeout(() => runStep(1), delay);
-
-    return () => {
-      if (startTimer.current) clearTimeout(startTimer.current);
-      if (stepTimer.current) clearTimeout(stepTimer.current);
-      startTimer.current = null;
-      stepTimer.current = null;
-      tgtRef.current = null;
-    };
-  }, [target, delay, stepMs]);
-
-  const show = current === " " ? "\u00A0" : current;
-  const showPrev = prev === " " ? "\u00A0" : prev;
-
-  const textCx =
-    "absolute inset-x-0 flex select-none items-center justify-center tracking-wider";
-
-  const topBg = accent?.top ?? "bg-[#141417]";
-  const bottomBg = accent?.bottom ?? "bg-[#141417]";
-  const textColor = accent?.text ?? "text-white";
-
-  const flapTopBg = prevAccent?.top ?? "bg-[#1a1a1f]";
-  const flapTextColor = prevAccent?.text ?? "text-white";
-
-  const bottomDelay = flipDuration * 0.45;
-
+const FlapCell = React.memo(function FlapCell() {
   return (
-    <div className="relative flex aspect-[3/5] flex-col overflow-hidden rounded-[3px] border border-[#23232c] bg-[#141417] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] select-none">
-      {/* Flap content area */}
+    <div data-flap-cell className="relative flex aspect-[3/5] flex-col overflow-hidden rounded-[3px] border border-[#23232c] bg-[#141417] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] select-none">
       <div className="relative flex-1 perspective-dramatic transform-3d">
-        {/* Mechanical side pin notches */}
         <div className="absolute inset-y-0 inset-x-0 z-40 pointer-events-none flex items-center justify-between px-[0.5px]">
           <div className="h-1.5 w-[2px] rounded-r-sm bg-[#0a0a0c]" />
           <div className="h-1.5 w-[2px] rounded-l-sm bg-[#0a0a0c]" />
         </div>
-
-        {/* Static top – character top half */}
-        <div
-          className={cn(
-            "absolute inset-x-0 top-0 h-[calc(50%-0.5px)] overflow-hidden rounded-t-[2px]",
-            topBg
-          )}
-        >
-          <div
-            className={cn(textCx, textColor, "top-0 h-[200%]")}
-            style={CELL_TEXT_STYLE}
-          >
-            {show}
-          </div>
+        <div data-flap-panel className={cn(flapHalf, "top-0 rounded-t-[2px] bg-[#141417]")}>
+          <div data-flap-letter className={cn(textClass, "top-0 h-[200%] text-white")} style={CELL_TEXT_STYLE}>{"\u00A0"}</div>
         </div>
-
-        {/* Static bottom – character bottom half */}
-        <div
-          className={cn(
-            "absolute inset-x-0 bottom-0 h-[calc(50%-0.5px)] overflow-hidden rounded-b-[2px]",
-            bottomBg
-          )}
-        >
-          <div
-            className={cn(textCx, textColor, "bottom-0 h-[200%]")}
-            style={CELL_TEXT_STYLE}
-          >
-            {show}
-          </div>
-
-          {/* Slit card line texture at bottom of flap */}
-          <div className="absolute inset-x-0 bottom-[2px] z-0 flex flex-col gap-[2px] px-1 opacity-25 pointer-events-none">
+        <div data-flap-panel className={cn(flapHalf, "bottom-0 rounded-b-[2px] bg-[#141417]")}>
+          <div data-flap-letter className={cn(textClass, "bottom-0 h-[200%] text-white")} style={CELL_TEXT_STYLE}>{"\u00A0"}</div>
+          <div className="absolute inset-x-0 bottom-[2px] flex flex-col gap-[2px] px-1 opacity-25 pointer-events-none">
             <div className="h-[0.5px] w-full bg-black" />
             <div className="h-[0.5px] w-full bg-black" />
           </div>
-
-          {flipId > 0 && (
-            <motion.div
-              key={`s${flipId}`}
-              className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.7),transparent_60%)]"
-              initial={{ opacity: 0.6 }}
-              animate={{ opacity: 0 }}
-              transition={{ duration: flipDuration * 1.2, ease: "easeOut" }}
-            />
-          )}
+          <div data-flap-animation className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.7),transparent_60%)] opacity-0" />
         </div>
-
-        {/* Flipping top flap – old character top half, drops down */}
-        {flipId > 0 && (
-          <motion.div
-            key={flipId}
-            className={cn(
-              "absolute inset-x-0 top-0 z-10 h-[calc(50%-0.5px)] origin-bottom overflow-hidden rounded-t-[2px] backface-hidden transform-3d",
-              flapTopBg
-            )}
-            initial={{ rotateX: 0 }}
-            animate={{ rotateX: -100 }}
-            transition={{
-              duration: flipDuration,
-              ease: [0.55, 0.055, 0.675, 0.19],
-            }}
-          >
-            <div
-              className={cn(textCx, flapTextColor, "top-0 h-[200%]")}
-              style={CELL_TEXT_STYLE}
-            >
-              {showPrev}
-            </div>
-            <motion.div
-              className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,transparent,rgba(0,0,0,0.85))]"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.8 }}
-              transition={{ duration: flipDuration }}
-            />
-          </motion.div>
-        )}
-
-        {/* Flipping bottom flap – new character bottom half, rises up */}
-        {flipId > 0 && (
-          <motion.div
-            key={`b${flipId}`}
-            className={cn(
-              "absolute inset-x-0 bottom-0 z-10 h-[calc(50%-0.5px)] origin-top overflow-hidden rounded-b-[2px] backface-hidden transform-3d",
-              bottomBg
-            )}
-            initial={{ rotateX: 90 }}
-            animate={{ rotateX: 0 }}
-            transition={{
-              duration: flipDuration * 0.85,
-              delay: bottomDelay,
-              ease: [0.33, 1.55, 0.64, 1],
-            }}
-          >
-            <div
-              className={cn(textCx, textColor, "bottom-0 h-[200%]")}
-              style={CELL_TEXT_STYLE}
-            >
-              {show}
-            </div>
-            <motion.div
-              className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,transparent,rgba(0,0,0,0.6))]"
-              initial={{ opacity: 0.5 }}
-              animate={{ opacity: 0 }}
-              transition={{
-                duration: flipDuration * 0.85,
-                delay: bottomDelay,
-              }}
-            />
-          </motion.div>
-        )}
-
-        {/* Center Hinge Split Slit */}
+        <div data-flap-panel data-flap-animation className={cn(flapHalf, "invisible top-0 z-10 origin-bottom rounded-t-[2px] backface-hidden transform-3d bg-[#1a1a1f]")}>
+          <div data-flap-letter className={cn(textClass, "top-0 h-[200%] text-white")} style={CELL_TEXT_STYLE}>{"\u00A0"}</div>
+          <div data-flap-animation className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,transparent,rgba(0,0,0,0.85))] opacity-0" />
+        </div>
+        <div data-flap-panel data-flap-animation className={cn(flapHalf, "invisible bottom-0 z-10 origin-top rounded-b-[2px] backface-hidden transform-3d bg-[#141417]")}>
+          <div data-flap-letter className={cn(textClass, "bottom-0 h-[200%] text-white")} style={CELL_TEXT_STYLE}>{"\u00A0"}</div>
+          <div data-flap-animation className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,transparent,rgba(0,0,0,0.6))] opacity-0" />
+        </div>
         <div className="pointer-events-none absolute inset-x-0 top-1/2 z-30 h-[1.5px] -translate-y-[0.75px] bg-[#070709] shadow-[0_0.5px_0_rgba(255,255,255,0.06)]" />
       </div>
     </div>
   );
-},
-(prevProps, nextProps) =>
-  prevProps.target === nextProps.target &&
-  prevProps.delay === nextProps.delay &&
-  prevProps.stepMs === nextProps.stepMs &&
-  prevProps.flipDuration === nextProps.flipDuration
-);
+});
 
-// ── Word Wrap ─────────────────────────────────────────────────────────
+function createFlapAnimations(element: HTMLElement, duration: number) {
+  const [castShadow, top, topShade, bottom, bottomShade] =
+    element.querySelectorAll<HTMLElement>("[data-flap-animation]");
+  const bottomDuration = duration * 0.85;
+  const delay = duration * 0.45;
+  return [
+    new KeyframeEffect(castShadow, [{ opacity: 0.6 }, { opacity: 0 }], { duration: duration * 1.2, easing: "ease-out" }),
+    new KeyframeEffect(top, [
+      { transform: "rotateX(0deg)", visibility: "visible" },
+      { transform: "rotateX(-100deg)", visibility: "visible" },
+    ], { duration, easing: "cubic-bezier(0.55, 0.055, 0.675, 0.19)" }),
+    new KeyframeEffect(topShade, [{ opacity: 0 }, { opacity: 0.8 }], { duration }),
+    new KeyframeEffect(bottom, [
+      { transform: "rotateX(90deg)", visibility: "visible" },
+      { transform: "rotateX(0deg)", visibility: "visible" },
+    ], { duration: bottomDuration, delay, easing: "cubic-bezier(0.33, 1.55, 0.64, 1)" }),
+    new KeyframeEffect(bottomShade, [{ opacity: 0.5 }, { opacity: 0 }], { duration: bottomDuration, delay }),
+  ].map((effect) => new Animation(effect, document.timeline));
+}
+
+function animateBoard(grid: HTMLDivElement, board: string[][], colDelay: number, rowDelay: number, stepMs: number, flipMs: number) {
+  const elements = grid.querySelectorAll<HTMLElement>("[data-flap-cell]");
+  const start = performance.now();
+  const cells = board.flatMap((row, rowIndex) => row.flatMap((character, colIndex) => {
+    const element = elements[rowIndex * BOARD_COLS + colIndex];
+    const panels = [...element.querySelectorAll<HTMLElement>("[data-flap-panel]")];
+    const letters = [...element.querySelectorAll<HTMLElement>("[data-flap-letter]")];
+    const target = FLAP_CHARS.includes(character.toUpperCase()) ? character.toUpperCase() : " ";
+    const current = letters[0].textContent === "\u00A0" ? " " : letters[0].textContent ?? " ";
+    if (current === target && !element.dataset.scrambling) return [];
+
+    return [{
+      element, panels, letters, target, current,
+      delay: rowIndex * rowDelay + colIndex * colDelay,
+      totalSteps: target === " " ? 6 + Math.floor(Math.random() * 6) : 20 + Math.floor(Math.random() * 10),
+      step: 0,
+      accent: ACCENT_COLORS[Number(element.dataset.accent)] ?? null,
+      animations: [] as Animation[],
+    }];
+  }));
+
+  let frame = 0;
+  function tick(now: number) {
+    let hasWork = false;
+    for (const cell of cells) {
+      if (cell.step === cell.totalSteps) continue;
+      const nextStep = Math.min(cell.totalSteps, Math.floor((now - start - cell.delay) / stepMs) + 1);
+      if (nextStep <= cell.step) {
+        hasWork = true;
+        continue;
+      }
+
+      cell.step = nextStep;
+      const final = nextStep === cell.totalSteps;
+      const previous = cell.current;
+      const previousAccent = cell.accent;
+      cell.current = final
+        ? cell.target
+        : FLAP_CHARS[1 + Math.floor(Math.random() * (FLAP_CHARS.length - 1))];
+      const accentIndex = !final && Math.random() < 0.25 ? Math.floor(Math.random() * ACCENT_COLORS.length) : -1;
+      cell.accent = ACCENT_COLORS[accentIndex] ?? null;
+      cell.element.dataset.accent = String(accentIndex);
+      if (final) delete cell.element.dataset.scrambling;
+      else cell.element.dataset.scrambling = "1";
+
+      const [top, bottom, oldTop, newBottom] = cell.panels;
+      for (const [panel, previousColor, nextColor] of [
+        [top, previousAccent?.top ?? "bg-[#141417]", cell.accent?.top ?? "bg-[#141417]"],
+        [bottom, previousAccent?.bottom ?? "bg-[#141417]", cell.accent?.bottom ?? "bg-[#141417]"],
+        [oldTop, oldTop.dataset.color ?? "bg-[#1a1a1f]", previousAccent?.top ?? "bg-[#1a1a1f]"],
+        [newBottom, previousAccent?.bottom ?? "bg-[#141417]", cell.accent?.bottom ?? "bg-[#141417]"],
+      ] as const) {
+        if (previousColor !== nextColor) panel.classList.replace(previousColor, nextColor);
+      }
+      oldTop.dataset.color = previousAccent?.top ?? "bg-[#1a1a1f]";
+
+      cell.letters.forEach((letter, index) => {
+        const character = index === 2 ? previous : cell.current;
+        const color = (index === 2 ? previousAccent : cell.accent)?.text ?? "text-white";
+        const oldColor = letter.dataset.color ?? "text-white";
+        if (oldColor !== color) {
+          letter.classList.replace(oldColor, color);
+          letter.dataset.color = color;
+        }
+        const glyph = character === " " ? "\u00A0" : character;
+        if (letter.textContent !== glyph && letter.firstChild) letter.firstChild.nodeValue = glyph;
+      });
+
+      if (!cell.animations.length) cell.animations = createFlapAnimations(cell.element, flipMs);
+      for (const animation of cell.animations) {
+        animation.currentTime = 0;
+        animation.play();
+      }
+      if (!final) hasWork = true;
+    }
+    if (hasWork) frame = requestAnimationFrame(tick);
+  }
+  if (cells.length) frame = requestAnimationFrame(tick);
+
+  return () => {
+    cancelAnimationFrame(frame);
+    for (const cell of cells) {
+      for (const animation of cell.animations) animation.cancel();
+    }
+  };
+}
 
 function wrapParagraph(paragraph: string, maxCols: number): string[] {
   const lines: string[] = [];
@@ -326,12 +239,12 @@ export interface TextFlippingBoardProps {
 }
 
 export function TextFlippingBoard({
-  rows,
   text: explicitText,
   className,
   duration = BASE_TOTAL_S,
   quoteIntervalMs = 9500,
 }: TextFlippingBoardProps) {
+  const gridRef = useRef<HTMLDivElement>(null);
   const [quoteIndex, setQuoteIndex] = useState(() =>
     Math.floor(Math.random() * FAMOUS_QUOTES.length)
   );
@@ -351,7 +264,7 @@ export function TextFlippingBoard({
     return `"${q.text.toUpperCase()}"\n- ${q.author.toUpperCase()}`;
   }, [explicitText, quoteIndex]);
 
-  const scale = duration / BASE_TOTAL_S;
+  const scale = Math.max(duration, 0.01) / BASE_TOTAL_S;
   const colDelay = BASE_COL_DELAY * scale;
   const rowDelay = BASE_ROW_DELAY * scale;
   const stepMs = BASE_STEP_MS * scale;
@@ -383,6 +296,10 @@ export function TextFlippingBoard({
     return grid;
   }, [currentDisplay]);
 
+  useEffect(() => {
+    if (gridRef.current) return animateBoard(gridRef.current, board, colDelay, rowDelay, stepMs, flipDur * 1000);
+  }, [board, colDelay, rowDelay, stepMs, flipDur]);
+
   return (
     <div
       className={cn(
@@ -391,20 +308,11 @@ export function TextFlippingBoard({
       )}
     >
       <div
+        ref={gridRef}
         className="grid gap-[2px] sm:gap-[3px]"
         style={{ gridTemplateColumns: `repeat(${BOARD_COLS}, 1fr)` }}
       >
-        {board.map((row, r) =>
-          row.map((ch, c) => (
-            <FlapCell
-              key={`${r}-${c}`}
-              target={ch}
-              delay={c * colDelay + r * rowDelay}
-              stepMs={stepMs}
-              flipDuration={flipDur}
-            />
-          ))
-        )}
+        {board.map((row, r) => row.map((_, c) => <FlapCell key={`${r}-${c}`} />))}
       </div>
     </div>
   );

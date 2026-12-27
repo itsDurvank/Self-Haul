@@ -1,90 +1,62 @@
 import { GoogleGenAI } from '@google/genai';
 import { createClient } from '@supabase/supabase-js';
-import fs from 'fs';
-import path from 'path';
 
-function getEnvVar(key) {
-  if (process.env[key]) return process.env[key];
-  const envPath = path.join(process.cwd(), '.env');
-  if (fs.existsSync(envPath)) {
-    const content = fs.readFileSync(envPath, 'utf-8');
-    const match = content.match(new RegExp(`^${key}=(.+)$`, 'm'));
-    if (match && match[1]) {
-      return match[1].trim().replace(/^["']|["']$/g, '');
-    }
-  }
-  return '';
-}
+const model = 'gemini-embedding-001';
+const { GEMINI_API_KEY, NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 
-const geminiKey = getEnvVar('GEMINI_API_KEY');
-const supabaseUrl = getEnvVar('NEXT_PUBLIC_SUPABASE_URL');
-const supabaseServiceKey = getEnvVar('SUPABASE_SERVICE_ROLE_KEY') || getEnvVar('NEXT_PUBLIC_SUPABASE_ANON_KEY');
-
-if (!geminiKey || !supabaseUrl || !supabaseServiceKey) {
-  console.error('Missing required environment variables in .env');
+if (!GEMINI_API_KEY || !NEXT_PUBLIC_SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  console.error('Set GEMINI_API_KEY, NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY first.');
   process.exit(1);
 }
 
-const ai = new GoogleGenAI({ apiKey: geminiKey });
-const supabase = createClient(supabaseUrl, supabaseServiceKey);
+const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+const db = createClient(NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-async function generateRealEmbedding(text) {
-  const response = await ai.models.embedContent({
-    model: 'gemini-embedding-001',
-    contents: text,
-    config: { outputDimensionality: 768 },
-  });
-  const vals = response.embedding?.values || response.embeddings?.[0]?.values;
-  if (Array.isArray(vals) && vals.length === 768) {
-    return vals;
-  }
-  throw new Error('Failed to generate 768-dim embedding');
-}
+const pageSize = 100;
+let afterId;
+let updated = 0;
+let failed = 0;
 
-async function reembedAll() {
-  console.log('Fetching all rows from question_analysis...');
-  const { data: rows, error } = await supabase
-    .from('question_analysis')
-    .select('id, question_id, analysis_json');
+while (true) {
+  let query = db.from('question_analysis')
+    .select('id, analysis_json, questions!inner(raw_text, answers(answer_analysis))')
+    .is('embedding_model', null).order('id').limit(pageSize);
+  if (afterId) query = query.gt('id', afterId);
 
+  const { data, error } = await query;
   if (error) {
-    console.error('Failed to fetch question_analysis:', error.message);
-    return;
+    console.error('Could not read the next embedding batch.');
+    process.exitCode = 1;
+    break;
   }
+  if (!data.length) break;
 
-  console.log(`Found ${rows.length} rows to re-embed.`);
-
-  for (const row of rows) {
-    const textToEmbed =
-      row.analysis_json?.concern?.stated_concern ||
-      row.analysis_json?.input?.raw_text ||
-      '';
-
-    if (!textToEmbed) {
-      console.log(`Skipping row ${row.id} - no text content.`);
-      continue;
-    }
+  for (const row of data) {
+    const analysis = row.analysis_json;
+    const question = row.questions;
+    const answer = Array.isArray(question.answers) ? question.answers[0] : question.answers;
+    const advice = answer?.answer_analysis?.answer_summary;
+    const text = [
+      analysis?.stated_concern ?? analysis?.concern?.stated_concern ?? question.raw_text,
+      analysis?.core_concern ?? analysis?.concern?.core_concern,
+      advice ? 'Answer advice: ' + advice : null,
+    ].filter(Boolean).join(' ');
 
     try {
-      console.log(`Re-embedding row ${row.id} ("${textToEmbed.slice(0, 40)}...")...`);
-      const embedding = await generateRealEmbedding(textToEmbed);
-      
-      const { error: updateErr } = await supabase
-        .from('question_analysis')
-        .update({ embedding })
-        .eq('id', row.id);
-
-      if (updateErr) {
-        console.error(`Failed to update row ${row.id}:`, updateErr.message);
-      } else {
-        console.log(`Successfully updated row ${row.id}!`);
-      }
-    } catch (e) {
-      console.error(`Error re-embedding row ${row.id}:`, e.message);
+      const response = await ai.models.embedContent({ model, contents: text, config: { outputDimensionality: 768 } });
+      const embedding = response.embeddings?.[0]?.values;
+      if (embedding?.length !== 768 || !embedding.every(Number.isFinite)) throw new Error('Invalid embedding');
+      const { error: saveError } = await db.from('question_analysis').update({ embedding, embedding_model: model })
+        .eq('id', row.id).is('embedding_model', null);
+      if (saveError) throw new Error('Could not save embedding');
+      updated++;
+    } catch {
+      failed++;
     }
   }
 
-  console.log('Re-embedding complete!');
+  afterId = data.at(-1).id;
 }
 
-reembedAll();
+console.log('Embeddings updated:', updated, '| Pending after failure:', failed);
+if (failed) process.exitCode = 1;

@@ -144,7 +144,7 @@ export const QuotesModal: React.FC<QuotesModalProps> = ({
                       <div className="flex items-start justify-between gap-4">
                         <div className="space-y-1.5">
                           <p className="text-sm font-serif text-zinc-100 group-hover:text-amber-100 leading-relaxed">
-                            "{q.text}"
+                            &ldquo;{q.text}&rdquo;
                           </p>
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-mono font-medium text-orange-400">

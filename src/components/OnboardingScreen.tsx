@@ -12,7 +12,6 @@ interface OnboardingScreenProps {
 }
 
 export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
-  initialEmail = '',
   onSubmitProfile,
 }) => {
   const [fullName, setFullName] = useState('');

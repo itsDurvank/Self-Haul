@@ -1,74 +1,31 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { extractQuestionAnalysis, generateTextEmbedding } from '@/lib/gemini/client';
+import { NextResponse } from 'next/server';
+import { apiError, authorize, checkAiQuota, isUuid, readBody, unavailable } from '@/lib/api';
+import { directSafetyHandoff } from '@/lib/analysis/guide-handoffs';
+import { findAnalysis, findQuestion, prepareQuestionAnalysis } from '@/lib/analysis/session';
+import { EMBEDDING_MODEL } from '@/lib/gemini/client';
 
-export async function POST(req: NextRequest) {
+export async function POST(req: Request) {
   try {
-    const { questionId, rawText, userId: bodyUserId } = await req.json();
+    const body = await readBody(req);
+    const questionId = body?.questionId;
+    if (!isUuid(questionId)) return apiError('A valid question is required.', 400);
+    const auth = await authorize(body?.userId);
+    if (auth.error) return auth.error;
 
-    if (!rawText) {
-      return NextResponse.json({ error: 'Missing required parameter: rawText' }, { status: 400 });
+    const question = await findQuestion(auth.supabase, auth.userId, questionId);
+    if (!question) return apiError('Question not found.', 404);
+    if (directSafetyHandoff(question.raw_text)) return NextResponse.json({ success: true });
+    const existing = await findAnalysis(auth.supabase, auth.userId, questionId);
+    if (existing?.embedding_model === EMBEDDING_MODEL) {
+      return NextResponse.json({ success: true });
     }
+    if (!question.rephrased_text) return apiError('The entry is still being prepared.', 409);
 
-    const supabase = await createServerSupabaseClient();
-    const { data: { user: authUser } } = await supabase.auth.getUser();
-
-    if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized: sign in required' }, { status: 401 });
-    }
-
-    if (bodyUserId && bodyUserId !== authUser.id) {
-      return NextResponse.json({ error: 'Forbidden: cannot extract for another user' }, { status: 403 });
-    }
-
-    const effectiveUserId = authUser.id;
-
-    // 1. Run Gemini Structured JSON extraction
-    const analysisJson = await extractQuestionAnalysis(rawText, questionId);
-
-    // 2. Generate 768-dim vector embedding
-    const embedding = await generateTextEmbedding(rawText);
-
-    // Verify if questionId exists in questions table to prevent FK constraint error
-    let targetQuestionId: string | null = null;
-    if (questionId) {
-      const { data: qMatch } = await supabase
-        .from('questions')
-        .select('id')
-        .eq('id', questionId)
-        .maybeSingle();
-
-      if (qMatch?.id) {
-        targetQuestionId = qMatch.id;
-      } else if (effectiveUserId && effectiveUserId !== 'guest') {
-        // Create question row if missing
-        const { data: newQ } = await supabase
-          .from('questions')
-          .insert([{ id: questionId, user_id: effectiveUserId, raw_text: rawText }])
-          .select('id')
-          .maybeSingle();
-        targetQuestionId = newQ?.id || null;
-      }
-    }
-
-    const { data, error } = await supabase.from('question_analysis').insert([
-      {
-        question_id: targetQuestionId,
-        user_id: effectiveUserId,
-        analysis_json: analysisJson,
-        embedding: embedding,
-      },
-    ]).select('id').single();
-
-    if (error) {
-      console.warn('Failed to insert question_analysis:', error.message);
-      return NextResponse.json({ error: error.message, analysisJson }, { status: 500 });
-    }
-
-    return NextResponse.json({ success: true, analysisId: data?.id, analysisJson });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Extraction route error';
-    console.error('API /api/extract error:', message);
-    return NextResponse.json({ error: message }, { status: 500 });
+    const quotaError = await checkAiQuota(auth.supabase);
+    if (quotaError) return quotaError;
+    await prepareQuestionAnalysis(auth.supabase, auth.userId, question, existing);
+    return NextResponse.json({ success: true });
+  } catch {
+    return unavailable('analyze question');
   }
 }

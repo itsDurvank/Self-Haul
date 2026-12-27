@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { BlackHole } from './BlackHole';
 import { ArrowRight, ArrowLeft, CornerDownLeft, Sparkles, Wind, LogOut, User } from 'lucide-react';
@@ -15,11 +15,44 @@ interface DumpScreenProps {
   userEmail?: string;
   userName?: string;
   onSignOut?: () => void;
+  onOpenHistory?: () => void;
+}
+
+function makeParticles(id: string, text: string) {
+  const total = text.length;
+  const maxCharsPerLine = typeof window !== 'undefined' && window.innerWidth < 768 ? 45 : 120;
+
+  return text.split('').map((char, index) => {
+    const lineIndex = Math.floor(index / maxCharsPerLine);
+    const colIndex = index % maxCharsPerLine;
+    const charsOnThisLine = Math.min(
+      maxCharsPerLine,
+      total - lineIndex * maxCharsPerLine
+    );
+
+    const centerOffset = (colIndex - charsOnThisLine / 2) * 11;
+    const lineYOffset = 130 + lineIndex * 30;
+
+    const randomX = (Math.random() - 0.5) * 90;
+    const randomY = (Math.random() - 0.5) * 70;
+    const randomRotate = (Math.random() - 0.5) * 480;
+
+    return {
+      key: `${id}-${index}`,
+      char,
+      index,
+      centerOffset,
+      lineYOffset,
+      randomX,
+      randomY,
+      randomRotate,
+    };
+  });
 }
 
 interface SunkTextAnimation {
   id: string;
-  text: string;
+  particles: ReturnType<typeof makeParticles>;
 }
 
 export const DumpScreen: React.FC<DumpScreenProps> = ({
@@ -30,11 +63,11 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
   userEmail,
   userName,
   onSignOut,
+  onOpenHistory,
 }) => {
   const [inputText, setInputText] = useState('');
   const [sunkText, setSunkText] = useState<SunkTextAnimation | null>(null);
   const [isAbsorbing, setIsAbsorbing] = useState(false);
-  const [pulseTrigger, setPulseTrigger] = useState(0);
   const [isBreathingMode, setIsBreathingMode] = useState(false);
   const [isProfileCardOpen, setIsProfileCardOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -48,39 +81,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
     };
   }, []);
 
-  const particles = useMemo(() => {
-    if (!sunkText || !sunkText.text) return [];
-    const text = sunkText.text;
-    const total = text.length;
-    const maxCharsPerLine = typeof window !== 'undefined' && window.innerWidth < 768 ? 45 : 120;
 
-    return text.split('').map((char, index) => {
-      const lineIndex = Math.floor(index / maxCharsPerLine);
-      const colIndex = index % maxCharsPerLine;
-      const charsOnThisLine = Math.min(
-        maxCharsPerLine,
-        total - lineIndex * maxCharsPerLine
-      );
-
-      const centerOffset = (colIndex - charsOnThisLine / 2) * 11;
-      const lineYOffset = 130 + lineIndex * 30;
-
-      const randomX = (Math.random() - 0.5) * 90;
-      const randomY = (Math.random() - 0.5) * 70;
-      const randomRotate = (Math.random() - 0.5) * 480;
-
-      return {
-        key: `${sunkText.id}-${index}`,
-        char,
-        index,
-        centerOffset,
-        lineYOffset,
-        randomX,
-        randomY,
-        randomRotate,
-      };
-    });
-  }, [sunkText?.id, sunkText?.text]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
@@ -107,9 +108,8 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
 
     // Trigger text swallow animation with unique ID
     const animId = crypto.randomUUID();
-    setSunkText({ id: animId, text: trimmed });
+    setSunkText({ id: animId, particles: makeParticles(animId, trimmed.slice(0, 240)) });
     setIsAbsorbing(true);
-    setPulseTrigger((prev) => prev + 1);
 
     onAddQuestion(trimmed);
     setInputText('');
@@ -199,6 +199,20 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
                   <span className="text-xs font-mono">✕</span>
                 </button>
               </div>
+
+              {onOpenHistory && (
+                <button
+                  type="button"
+                  className="w-full rounded-xl border border-white/20 px-3 py-2.5 text-xs text-zinc-100 hover:bg-white/10"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setIsProfileCardOpen(false);
+                    onOpenHistory();
+                  }}
+                >
+                  Sessions
+                </button>
+              )}
 
               {/* Sign Out Action Button */}
               {onSignOut && (
@@ -333,11 +347,11 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
 
       {/* Central Black Hole & Motion Character Disintegration Layer */}
       <div className="relative flex flex-col items-center justify-center my-auto z-10 w-full">
-        <BlackHole isAbsorbing={isAbsorbing} pulseTrigger={pulseTrigger} size={320} />
+        <BlackHole isAbsorbing={isAbsorbing} />
 
         {/* Character Particle Disintegration Animation into Void */}
         <AnimatePresence mode="wait">
-          {sunkText && particles.length > 0 && (
+          {sunkText && sunkText.particles.length > 0 && (
             <motion.div
               key={sunkText.id}
               initial={{ opacity: 1 }}
@@ -345,7 +359,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
               exit={{ opacity: 0 }}
               className="absolute inset-0 flex items-center justify-center pointer-events-none z-30"
             >
-              {particles.map((p) => (
+              {sunkText.particles.map((p) => (
                 <motion.span
                   key={p.key}
                   initial={{
@@ -393,6 +407,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
             className="w-full border border-white/15 focus-within:border-white/40 transition-all duration-300 shadow-[0_4px_30px_rgba(0,0,0,0.6)] relative flex items-center"
           >
             <textarea
+              maxLength={10_000}
               ref={textareaRef}
               value={inputText}
               onChange={handleInputChange}

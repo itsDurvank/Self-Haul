@@ -1,90 +1,42 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { generateTextEmbedding, rephraseDoubtToThirdPerson, isInvalidDoubtOrNonInquiry } from '@/lib/gemini/client';
+import { NextResponse } from 'next/server';
+import { apiError, authorize, checkAiQuota, isUuid, readBody, unavailable } from '@/lib/api';
+import { directSafetyHandoff, isGuideHandoff } from '@/lib/analysis/guide-handoffs';
+import { findQuestion } from '@/lib/analysis/session';
+import { classifyReflectionTurn, isInvalidDoubtOrNonInquiry, rephraseDoubtToThirdPerson } from '@/lib/gemini/client';
 
-export async function POST(req: NextRequest) {
+export async function POST(req: Request) {
   try {
-    const { questionId, rawText, userId: bodyUserId } = await req.json();
+    const body = await readBody(req);
+    const questionId = body?.questionId;
+    if (!isUuid(questionId)) return apiError('A valid question is required.', 400);
+    const auth = await authorize(body?.userId);
+    if (auth.error) return auth.error;
 
-    if (!rawText) {
-      return NextResponse.json({ error: 'Missing required parameter: rawText' }, { status: 400 });
+    const question = await findQuestion(auth.supabase, auth.userId, questionId);
+    if (!question) return apiError('Question not found.', 404);
+    const handoff = directSafetyHandoff(question.raw_text);
+    if (handoff) return NextResponse.json({ handoff });
+    if (question.rephrased_text) return NextResponse.json({ rephrasedText: question.rephrased_text });
+
+    let rephrasedText = question.raw_text;
+    if (!isInvalidDoubtOrNonInquiry(question.raw_text)) {
+      const quotaError = await checkAiQuota(auth.supabase);
+      if (quotaError) return quotaError;
+      const { scope } = await classifyReflectionTurn([{ role: 'user', content: question.raw_text }], false);
+      if (isGuideHandoff(scope)) return NextResponse.json({ handoff: scope });
+      rephrasedText = await rephraseDoubtToThirdPerson(question.raw_text);
     }
 
-    // 0. If input is invalid/greeting/abuse/numbers/gibberish, return custom flagged message immediately
-    if (isInvalidDoubtOrNonInquiry(rawText)) {
-      const flaggedResponse = `"This one didnt make sense🥲:${rawText}"`;
-      const supabase = await createServerSupabaseClient();
-      if (questionId) {
-        await supabase
-          .from('questions')
-          .update({ rephrased_text: flaggedResponse })
-          .eq('id', questionId);
-      }
-      return NextResponse.json({ success: true, rephrasedText: flaggedResponse });
-    }
+    const { data, error } = await auth.supabase.from('questions').update({ rephrased_text: rephrasedText })
+      .eq('user_id', auth.userId).eq('id', question.id).is('rephrased_text', null)
+      .select('rephrased_text').maybeSingle();
+    if (error) return unavailable('save rephrased question');
+    if (data) return NextResponse.json({ rephrasedText: data.rephrased_text });
 
-    const supabase = await createServerSupabaseClient();
-    const { data: { user: authUser } } = await supabase.auth.getUser();
-
-    if (!authUser) {
-      return NextResponse.json({ error: 'Unauthorized: sign in required' }, { status: 401 });
-    }
-
-    if (bodyUserId && bodyUserId !== authUser.id) {
-      return NextResponse.json({ error: 'Forbidden: cannot rephrase for another user' }, { status: 403 });
-    }
-
-    const userId = authUser.id;
-
-    // 0a. Check if this questionId already has a rephrased_text saved in Supabase
-    if (questionId) {
-      const { data: existingQ } = await supabase
-        .from('questions')
-        .select('rephrased_text')
-        .eq('id', questionId)
-        .single();
-
-      if (existingQ?.rephrased_text) {
-        return NextResponse.json({ success: true, rephrasedText: existingQ.rephrased_text, cached: true });
-      }
-    }
-
-    // 0b. Check if this exact raw_text was previously rephrased for this user in Supabase
-    const { data: pastMatch } = await supabase
-      .from('questions')
-      .select('rephrased_text')
-      .eq('user_id', userId)
-      .eq('raw_text', rawText)
-      .not('rephrased_text', 'is', null)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (pastMatch?.rephrased_text) {
-      if (questionId) {
-        await supabase
-          .from('questions')
-          .update({ rephrased_text: pastMatch.rephrased_text })
-          .eq('id', questionId);
-      }
-      return NextResponse.json({ success: true, rephrasedText: pastMatch.rephrased_text, cached: true });
-    }
-
-    // 1. Rephrase doubt into pure third-person narration
-    const rephrasedText = await rephraseDoubtToThirdPerson(rawText);
-
-    // 2. Update questions table in Supabase if questionId provided
-    if (questionId) {
-      await supabase
-        .from('questions')
-        .update({ rephrased_text: rephrasedText })
-        .eq('id', questionId);
-    }
-
-    return NextResponse.json({ success: true, rephrasedText });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Rephrasing route error';
-    console.error('API /api/rephrase error:', message);
-    return NextResponse.json({ error: message }, { status: 500 });
+    const saved = await findQuestion(auth.supabase, auth.userId, question.id);
+    if (saved?.rephrased_text) return NextResponse.json({ rephrasedText: saved.rephrased_text });
+    return apiError('Question not found.', 404);
+  } catch {
+    return unavailable('rephrase question');
   }
 }

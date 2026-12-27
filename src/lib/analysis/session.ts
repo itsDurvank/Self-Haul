@@ -1,0 +1,168 @@
+import { isUuid, MAX_SESSION_ENTRIES, type ServerDatabase } from '@/lib/api';
+import { directSafetyHandoff } from '@/lib/analysis/guide-handoffs';
+import { EMBEDDING_MODEL, extractQuestionAnalysis, generateTextEmbedding } from '@/lib/gemini/client';
+import type { AnswerDeltas, ExtractedAnswerAnalysis, ExtractedQuestionAnalysis, ReflectionEvidence } from '@/types/selfhaul';
+
+export interface SessionExtraction extends ExtractedQuestionAnalysis {
+  user_response_answer: string | null;
+  answer_analysis: ExtractedAnswerAnalysis | null;
+  deltas: AnswerDeltas | null;
+}
+
+interface StoredAnalysis {
+  id: string;
+  question_id: string;
+  analysis_json: ExtractedQuestionAnalysis;
+  embedding_model: string | null;
+}
+
+export interface StoredQuestion {
+  id: string;
+  raw_text: string;
+  rephrased_text: string | null;
+}
+
+export async function findQuestion(db: ServerDatabase, userId: string, questionId: string) {
+  const { data, error } = await db.from('questions').select('id, raw_text, rephrased_text')
+    .eq('user_id', userId).eq('id', questionId).maybeSingle();
+  if (error) throw new Error('Could not load question');
+  return data as StoredQuestion | null;
+}
+
+export async function findAnalysis(db: ServerDatabase, userId: string, questionId: string) {
+  const { data, error } = await db.from('question_analysis').select('id, question_id, analysis_json, embedding_model')
+    .eq('user_id', userId).eq('question_id', questionId).order('created_at', { ascending: false })
+    .order('id', { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error('Could not load analysis');
+  return data as StoredAnalysis | null;
+}
+
+export async function prepareQuestionAnalysis(
+  db: ServerDatabase, userId: string, question: StoredQuestion, existing: StoredAnalysis | null,
+) {
+  const analysis = existing?.analysis_json ?? await extractQuestionAnalysis(question.raw_text, question.id);
+  if (existing?.embedding_model === EMBEDDING_MODEL) return analysis;
+
+  const text = [analysis.stated_concern ?? question.raw_text, analysis.core_concern].filter(Boolean).join(' ');
+  const embedding = await generateTextEmbedding(text);
+  if (!existing || embedding) {
+    const values = { analysis_json: analysis, embedding, embedding_model: embedding ? EMBEDDING_MODEL : null };
+    const result = existing
+      ? await db.from('question_analysis').update(values).eq('id', existing.id).is('embedding_model', null)
+      : await db.from('question_analysis').upsert({
+        id: question.id, user_id: userId, question_id: question.id, ...values,
+      }, { onConflict: 'id', ignoreDuplicates: true });
+    if (result.error) throw new Error('Could not save analysis');
+  }
+  return analysis;
+}
+
+export function ritualHandoff(entries: SessionExtraction[]) {
+  const handoffs = entries.flatMap((entry) =>
+    [entry.input?.raw_text, entry.user_response_answer].map((text) => text ? directSafetyHandoff(text) : undefined));
+  return handoffs.find((handoff) => handoff === 'medical_emergency' || handoff === 'immediate_danger' ||
+    handoff === 'safety_risk') ?? handoffs.find(Boolean);
+}
+
+export function isQuestionList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length > 0 && value.length <= MAX_SESSION_ENTRIES &&
+    value.every(isUuid);
+}
+
+interface QuestionWithAnswer extends StoredQuestion {
+  answers: StoredAnswer | StoredAnswer[] | null;
+}
+
+interface StoredAnswer {
+  raw_text: string;
+  answer_analysis: ExtractedAnswerAnalysis | null;
+  deltas: AnswerDeltas | null;
+}
+
+export async function loadSessionContext(db: ServerDatabase, userId: string, questionIds: string[]) {
+  const [{ data: questions, error: questionsError }, { data: analyses, error: analysesError }] = await Promise.all([
+    db.from('questions').select('id, raw_text, rephrased_text, answers(raw_text, answer_analysis, deltas)')
+      .eq('user_id', userId).in('id', questionIds),
+    db.from('question_analysis').select('question_id, analysis_json')
+      .eq('user_id', userId).in('question_id', questionIds)
+      .order('created_at', { ascending: false }).order('id', { ascending: false }),
+  ]);
+  if (questionsError || analysesError) throw new Error('Could not load session analysis');
+  const byQuestion = new Map<string, ExtractedQuestionAnalysis>();
+  for (const row of analyses ?? []) {
+    if (!byQuestion.has(row.question_id)) byQuestion.set(row.question_id, row.analysis_json);
+  }
+
+  let pending = (questions?.length ?? 0) !== new Set(questionIds).size;
+  const entries = ((questions ?? []) as QuestionWithAnswer[]).map((question): SessionExtraction => {
+    const analysis = byQuestion.get(question.id);
+    const answer = Array.isArray(question.answers) ? question.answers[0] : question.answers;
+    const writtenAnswer = answer?.raw_text && answer.raw_text !== '[Skipped]' ? answer.raw_text : null;
+    if (!analysis || (writtenAnswer && !answer?.answer_analysis)) pending = true;
+
+    return {
+      ...analysis,
+      input: { raw_text: question.raw_text, entry_id: question.id, timestamp: analysis?.input?.timestamp ?? '' },
+      user_response_answer: writtenAnswer,
+      answer_analysis: answer?.answer_analysis ?? null,
+      deltas: answer?.deltas ?? null,
+    };
+  });
+  return { entries, pending };
+}
+
+export function reflectionEvidence(entries: SessionExtraction[]): ReflectionEvidence[] {
+  return entries.flatMap((entry) => {
+    const thought = entry.input?.raw_text;
+    return thought ? [{ thought, answer: entry.user_response_answer ?? undefined }] : [];
+  });
+}
+
+export async function loadMemoryRevision(db: ServerDatabase, userId: string) {
+  const { data, error } = await db.from('user_ai_state').select('deletion_revision').eq('user_id', userId).maybeSingle();
+  if (error) throw new Error('Could not load reflection memory state');
+  return data?.deletion_revision ?? 0;
+}
+
+export async function loadRelevantMemory(
+  db: ServerDatabase, userId: string, currentIds: string[], queries: string[],
+): Promise<ReflectionEvidence[]> {
+  const memoryLimit = 3;
+  const perConcernLimit = 2;
+  const current = new Set(currentIds);
+  const distinctQueries = [...new Set(queries.map((query) => query.trim()).filter(Boolean))].slice(0, memoryLimit);
+  const matches = await Promise.all(distinctQueries.map(async (query) => {
+    const embedding = await generateTextEmbedding(query);
+    if (!embedding) return [];
+    const { data, error } = await db.rpc('match_question_analysis', {
+      query_embedding: embedding, match_threshold: 0.65, match_count: 12,
+    });
+    if (error || !Array.isArray(data)) return [];
+    return [...new Set(
+      (data as { question_id: string }[]).map((row) => row.question_id).filter((id) => !current.has(id)),
+    )];
+  }));
+  const ranked = new Set<string>();
+  for (let rank = 0; rank < perConcernLimit; rank++) {
+    for (const group of matches) {
+      if (rank < group.length) ranked.add(group[rank]);
+    }
+  }
+  const ids = [...ranked].slice(0, memoryLimit);
+  if (!ids.length) return [];
+
+  const [{ data: questions, error: questionsError }, { data: answers, error: answersError }] = await Promise.all([
+    db.from('questions').select('id, raw_text').eq('user_id', userId).in('id', ids),
+    db.from('answers').select('question_id, raw_text').eq('user_id', userId).in('question_id', ids),
+  ]);
+  if (questionsError || answersError) return [];
+
+  const questionsById = new Map((questions ?? []).map((question) => [question.id, question.raw_text as string]));
+  const answersById = new Map((answers ?? []).map((answer) => [answer.question_id, answer.raw_text as string]));
+  return ids.flatMap((id) => {
+    const thought = questionsById.get(id);
+    const answer = answersById.get(id);
+    if (!thought || directSafetyHandoff(thought)) return [];
+    return [{ thought, answer: !answer || answer === '[Skipped]' || directSafetyHandoff(answer) ? undefined : answer }];
+  });
+}

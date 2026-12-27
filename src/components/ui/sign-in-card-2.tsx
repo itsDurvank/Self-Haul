@@ -33,7 +33,6 @@ export function Component({
   onSignIn,
   onSignUp,
   onGoogleSignIn,
-  onMagicLinkSignIn,
   isLoading: externalLoading,
   errorMsg,
   successMsg,
@@ -41,21 +40,15 @@ export function Component({
   const [showPassword, setShowPassword] = useState(false);
   const [isSignUpMode, setIsSignUpMode] = useState(false);
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => {
+    try {
+      return typeof window === 'undefined' ? '' : localStorage.getItem('self_haul_remembered_email') ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [password, setPassword] = useState("");
   const [internalLoading, setInternalLoading] = useState(false);
-
-  // Load remembered email from localStorage on mount
-  React.useEffect(() => {
-    try {
-      if (typeof window !== 'undefined') {
-        const savedEmail = localStorage.getItem('self_haul_remembered_email');
-        if (savedEmail) setEmail(savedEmail);
-      }
-    } catch (e) {
-      console.warn('Failed to load remembered email:', e);
-    }
-  }, []);
 
   // Save email to localStorage as user types
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -333,13 +326,13 @@ export function Component({
                         </>
                       ) : (
                         <>
-                          Don't have an account?{" "}
+                          Don&apos;t have an account?{" "}
                           <button
                             type="button"
                             onClick={() => setIsSignUpMode(true)}
                             className="text-white underline font-medium hover:text-zinc-200 transition-colors ml-1 cursor-pointer"
                           >
-                            Sign up, it's free!
+                            Sign up, it&apos;s free!
                           </button>
                         </>
                       )}

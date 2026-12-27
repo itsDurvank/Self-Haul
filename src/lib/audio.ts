@@ -55,7 +55,7 @@ class SoundEngine {
       audio.play().catch(() => {
         this.playSynthClickSound();
       });
-    } catch (e) {
+    } catch {
       this.playSynthClickSound();
     }
   }
@@ -111,7 +111,7 @@ class SoundEngine {
       audio.play().catch(() => {
         this.playButtonClickSound();
       });
-    } catch (e) {
+    } catch {
       this.playButtonClickSound();
     }
   }

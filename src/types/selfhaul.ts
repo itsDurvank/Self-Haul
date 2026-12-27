@@ -1,4 +1,16 @@
+import type { GuideHandoff } from '@/lib/analysis/guide-handoffs';
+
 export type AppStage = 'landing' | 'login' | 'onboarding' | 'dump' | 'ready' | 'portal' | 'answer' | 'reflection';
+
+export interface ReflectionMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface ReflectionEvidence {
+  thought: string;
+  answer?: string;
+}
 
 export interface UserSession {
   id: string;
@@ -16,12 +28,15 @@ export interface Question {
   answeredAt?: number;
   skipped?: boolean;
   rephrasedText?: string;
+  rephraseFailed?: boolean;
+  handoff?: GuideHandoff;
 }
 
 export interface AppState {
   stage: AppStage;
   sessionId?: string;
   questions: Question[];
+  removedQuestions: Question[];
   queue: string[]; // Shuffled question IDs
   currentIndex: number;
   soundOn: boolean;
@@ -59,7 +74,7 @@ export interface ExtractedQuestionAnalysis {
     flag_confidence?: number;
     recommend_professional_review?: boolean;
   };
-  hopelessness_or_self_harm_language?: boolean;
+  hopelessness_or_self_harm_language?: boolean | null;
   evidence_explicit?: string[];
   overall_confidence?: number;
 }
@@ -67,14 +82,14 @@ export interface ExtractedQuestionAnalysis {
 export interface ExtractedAnswerAnalysis {
   agency_score: number | null;
   locus_of_control: -1 | 0 | 1 | null;
-  action_orientation: 0 | 1 | 2;
-  action_specificity: 0 | 1 | 2;
+  action_orientation: 0 | 1 | 2 | null;
+  action_specificity: 0 | 1 | 2 | null;
   ownership_score: number | null;
-  emotional_intensity: number;
-  self_talk_valence: -1 | 0 | 1;
-  resolution_status: 0 | 1 | 2;
-  coping_orientation: -1 | 0 | 1;
-  engaged_with_prompt: boolean;
+  emotional_intensity: number | null;
+  self_talk_valence: -1 | 0 | 1 | null;
+  resolution_status: 0 | 1 | 2 | null;
+  coping_orientation: -1 | 0 | 1 | null;
+  engaged_with_prompt: boolean | null;
   answer_summary: string;
   evidence_explicit: string[];
 }
@@ -88,6 +103,6 @@ export interface AnswerDeltas {
   self_talk_delta: number | null;
   resolution_delta: number | null;
   coping_delta: number | null;
-  action_specificity: number;
-  engaged_with_prompt: boolean;
+  action_specificity: number | null;
+  engaged_with_prompt: boolean | null;
 }

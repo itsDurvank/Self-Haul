@@ -36,7 +36,6 @@ export const ParticleImage: React.FC<ParticleImageProps> = ({
   swirlForce = 8,
   mouseRadius = 100,
   className = '',
-  accentColor = '#00f0ff',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animFrameRef = useRef<number | null>(null);

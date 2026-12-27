@@ -5,15 +5,17 @@ import { Download } from 'lucide-react';
 import { LiquidGlass } from '@/components/ui/LiquidGlass';
 import { soundEngine } from '@/lib/audio';
 
+interface InstallPromptEvent extends Event {
+  prompt(): Promise<unknown>;
+}
+
 export const InstallPwaButton: React.FC = () => {
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-  const [isInstallable, setIsInstallable] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<InstallPromptEvent | null>(null);
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e);
-      setIsInstallable(true);
+      setDeferredPrompt(e as InstallPromptEvent);
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -23,15 +25,11 @@ export const InstallPwaButton: React.FC = () => {
   const handleInstallClick = async () => {
     if (!deferredPrompt) return;
     soundEngine.playButtonClickSound();
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setIsInstallable(false);
-      setDeferredPrompt(null);
-    }
+    setDeferredPrompt(null);
+    await deferredPrompt.prompt().catch(() => undefined);
   };
 
-  if (!isInstallable) return null;
+  if (!deferredPrompt) return null;
 
   return (
     <LiquidGlass
