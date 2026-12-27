@@ -98,6 +98,8 @@ export function useSelfHaul() {
   const analyses = useRef(new Map<string, Promise<void>>());
   const analysisQueue = useRef(Promise.resolve());
   const rephraseQueue = useRef(Promise.resolve());
+  const rephraseActive = useRef(0);
+  const rephraseWaiters = useRef<Array<() => void>>([]);
 
   const invalidateAuthRequest = useCallback(() => { authRequest.current++; }, []);
 
@@ -220,26 +222,37 @@ export function useSelfHaul() {
     const key = userId + ':' + question.id;
     const existing = rephrases.current.get(key);
     if (existing) return existing;
-    const job = rephraseQueue.current.then(async () => {
-      if (activeAccount.current !== userId) return;
-      const result = await post('/api/rephrase', { userId, questionId: question.id });
-      const handoff = isGuideHandoff(result.handoff) ? result.handoff : undefined;
-      if (!handoff && (typeof result.rephrasedText !== 'string' || !result.rephrasedText.trim())) {
-        throw new Error('The scenario could not be loaded.');
+    const maxConcurrentRephrases = 2;
+    const job = (async () => {
+      if (rephraseActive.current >= maxConcurrentRephrases) {
+        await new Promise<void>((resolve) => { rephraseWaiters.current.push(resolve); });
       }
-      setState((previous) => {
-        if (previous.user?.id !== userId) return previous;
-        const update = (item: Question) => item.id === question.id
-          ? { ...item, handoff, rephrasedText: handoff ? undefined : result.rephrasedText, rephraseFailed: false } : item;
-        const questions = previous.questions.map(update);
-        return {
-          ...previous, questions, removedQuestions: previous.removedQuestions.map(update),
-          queue: prioritizeReady(previous.queue, questions, previous.currentIndex + 1),
-        };
-      });
-      return handoff;
-    });
-    rephraseQueue.current = job.then(() => undefined, () => undefined);
+      rephraseActive.current++;
+      try {
+        if (activeAccount.current !== userId) return;
+        const result = await post('/api/rephrase', { userId, questionId: question.id });
+        const handoff = isGuideHandoff(result.handoff) ? result.handoff : undefined;
+        if (!handoff && (typeof result.rephrasedText !== 'string' || !result.rephrasedText.trim())) {
+          throw new Error('The scenario could not be loaded.');
+        }
+        setState((previous) => {
+          if (previous.user?.id !== userId) return previous;
+          const update = (item: Question) => item.id === question.id
+            ? { ...item, handoff, rephrasedText: handoff ? undefined : result.rephrasedText, rephraseFailed: false } : item;
+          const questions = previous.questions.map(update);
+          return {
+            ...previous, questions, removedQuestions: previous.removedQuestions.map(update),
+            queue: prioritizeReady(previous.queue, questions, previous.currentIndex + 1),
+          };
+        });
+        return handoff;
+      } finally {
+        rephraseActive.current--;
+        const next = rephraseWaiters.current.shift();
+        if (next) next();
+      }
+    })();
+    rephraseQueue.current = Promise.resolve();
     rephrases.current.set(key, job);
     void job.catch(() => {
       if (rephrases.current.get(key) !== job) return;
