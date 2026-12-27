@@ -20,12 +20,10 @@ interface DumpScreenProps {
 }
 
 function makeParticles(id: string, text: string) {
+  const total = text.length;
   const maxCharsPerLine = typeof window !== 'undefined' && window.innerWidth < 768 ? 45 : 120;
-  const characters = Array.from(text.replace(/\s+/g, ' '));
-  const total = characters.length;
-  const staggerStep = Math.min(0.008, 1.2 / Math.max(1, total));
 
-  return characters.map((char, index) => {
+  return text.split('').map((char, index) => {
     const lineIndex = Math.floor(index / maxCharsPerLine);
     const colIndex = index % maxCharsPerLine;
     const charsOnThisLine = Math.min(
@@ -44,7 +42,6 @@ function makeParticles(id: string, text: string) {
       key: `${id}-${index}`,
       char,
       index,
-      delay: index * staggerStep,
       centerOffset,
       lineYOffset,
       randomX,
@@ -121,8 +118,9 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
     onAddQuestion(trimmed);
     setInputText('');
 
-    const lastDelayMs = particles.length > 0 ? particles[particles.length - 1].delay * 1000 : 0;
-    const totalDurationMs = Math.max(1200, Math.ceil(lastDelayMs + 1050));
+    // Ensure timeout accommodates the full animation duration for all characters
+    const totalChars = trimmed.length;
+    const totalDurationMs = Math.max(1200, Math.min(2000, Math.floor(totalChars * 8 + 1050)));
 
     animTimeoutRef.current = setTimeout(() => {
       setIsAbsorbing(false);
@@ -382,7 +380,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
                   }}
                   transition={{
                     duration: 0.95,
-                    delay: p.delay,
+                    delay: p.index * 0.008,
                     ease: [0.25, 0.1, 0.25, 1],
                   }}
                   className="absolute inline-block font-sans font-bold text-base sm:text-xl text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.7)] drop-shadow-[0_0_18px_rgba(251,191,36,0.4)] drop-shadow-[0_0_25px_rgba(56,189,248,0.25)] tracking-wide"
