@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppStage, AppState, Question, UserSession } from '@/types/selfhaul';
 import { shuffle } from '@/lib/shuffle';
 import { soundEngine } from '@/lib/audio';
+import { MAX_ENTRY_LENGTH } from '@/lib/entry-limits';
 import { createClient } from '@/lib/supabase/client';
 import { getUserProfileFromSupabase } from '@/lib/supabase/db';
 import { directSafetyHandoff, isGuideHandoff, type GuideHandoff } from '@/lib/analysis/guide-handoffs';
@@ -359,7 +360,7 @@ export function useSelfHaul() {
 
   const addQuestion = useCallback((text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || trimmed.length > 10_000) return;
+    if (!trimmed || trimmed.length > MAX_ENTRY_LENGTH) return;
     const question = { id: crypto.randomUUID(), text: trimmed, createdAt: Date.now(), handoff: directSafetyHandoff(trimmed) };
     setState((previous) => {
       if (!previous.user || previous.questions.length + previous.removedQuestions.length >= 200) return previous;

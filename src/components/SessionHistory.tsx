@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ChevronDown, ChevronUp, History, Sparkles } from 'lucide-react';
 import { LiquidGlass } from '@/components/ui/LiquidGlass';
@@ -40,6 +40,7 @@ export function SessionHistory({ userId, save, onClose, onDeleted }: SessionHist
   const [error, setError] = useState('');
   const [saveFailed, setSaveFailed] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const deleteDialog = useRef<HTMLDialogElement>(null);
 
   const loadSessions = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -72,7 +73,7 @@ export function SessionHistory({ userId, save, onClose, onDeleted }: SessionHist
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || deleting) return;
+      if (event.key !== 'Escape' || deleting || deleteDialog.current?.open) return;
       setError('');
       if (selectedSession) setSelectedSession(null);
       else onClose();
@@ -82,7 +83,6 @@ export function SessionHistory({ userId, save, onClose, onDeleted }: SessionHist
   }, [deleting, selectedSession, onClose]);
 
   async function deleteSession(session: SavedSessionGroup) {
-    if (!window.confirm('Delete this session and its saved entries? They will also be removed from AI memory.')) return;
     setDeleting(true);
     setError('');
     try {
@@ -239,13 +239,44 @@ export function SessionHistory({ userId, save, onClose, onDeleted }: SessionHist
 
             <button
               type="button"
-              onClick={() => void deleteSession(selectedSession)}
+              onClick={() => deleteDialog.current?.showModal()}
               disabled={deleting}
               className="ml-3 shrink-0 rounded-full border border-red-400/50 px-3 py-2 text-xs text-red-200 hover:bg-red-500/15 disabled:opacity-50"
             >
               {deleting ? 'Deleting…' : 'Delete session'}
             </button>
           </div>
+
+          <dialog
+            ref={deleteDialog}
+            aria-labelledby="delete-session-title"
+            aria-describedby="delete-session-description"
+            className="fixed inset-0 m-auto h-fit w-[calc(100%-2rem)] max-w-md rounded-2xl border border-white/15 bg-[#141417] p-6 text-white shadow-2xl backdrop:bg-black/75"
+          >
+            <h3 id="delete-session-title" className="text-lg font-semibold">Delete this session?</h3>
+            <p id="delete-session-description" className="mt-2 text-sm leading-relaxed text-zinc-300">
+              This removes the session and its saved entries from Sessions and AI memory.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-end gap-3">
+              <button
+                type="button"
+                className="rounded-full border border-white/25 px-4 py-2 text-sm hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2"
+                onClick={() => deleteDialog.current?.close()}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="rounded-full border border-red-400/50 px-4 py-2 text-sm text-red-200 hover:bg-red-500/15 focus-visible:outline-2 focus-visible:outline-offset-2"
+                onClick={() => {
+                  deleteDialog.current?.close();
+                  void deleteSession(selectedSession);
+                }}
+              >
+                Delete permanently
+              </button>
+            </div>
+          </dialog>
 
           {error && <p className="pt-4 text-sm text-red-300" role="alert">{error}</p>}
           {/* Scrollable Q&A Cards matching reviewing section UI */}

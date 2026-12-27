@@ -137,7 +137,7 @@ export default function Home() {
 
   return (
     <main className="relative min-h-[100dvh] w-full bg-[#030306] overflow-hidden">
-      <div inert={Boolean(showingHistory)}>
+      <div hidden={Boolean(showingHistory)} inert={Boolean(showingHistory)}>
         <SoundToggle soundOn={state.soundOn} onToggle={toggleSound} />
         {isHydrated ? renderStage() : <p className="p-6 text-sm text-zinc-300" role="status">Loading your ritual…</p>}
         {latestHandoff?.handoff && latestHandoff.id !== dismissedHandoffId &&

@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { BlackHole } from './BlackHole';
 import { ArrowRight, ArrowLeft, CornerDownLeft, Sparkles, Wind, LogOut, User } from 'lucide-react';
 import { soundEngine } from '@/lib/audio';
+import { MAX_ENTRY_LENGTH } from '@/lib/entry-limits';
 import { LiquidGlass } from '@/components/ui/LiquidGlass';
 
 interface DumpScreenProps {
@@ -19,18 +20,19 @@ interface DumpScreenProps {
 }
 
 function makeParticles(id: string, text: string) {
-  const total = text.length;
-  const maxCharsPerLine = typeof window !== 'undefined' && window.innerWidth < 768 ? 45 : 120;
+  const maxCharsPerLine = Math.max(8, Math.floor(Math.min(720, window.innerWidth - 48) / 14));
+  const characters = Array.from(text.replace(/\s+/g, ' '));
+  const staggerStep = Math.min(0.008, 1.2 / Math.max(1, characters.length));
 
-  return text.split('').map((char, index) => {
+  return characters.map((char, index) => {
     const lineIndex = Math.floor(index / maxCharsPerLine);
     const colIndex = index % maxCharsPerLine;
     const charsOnThisLine = Math.min(
       maxCharsPerLine,
-      total - lineIndex * maxCharsPerLine
+      characters.length - lineIndex * maxCharsPerLine
     );
 
-    const centerOffset = (colIndex - charsOnThisLine / 2) * 11;
+    const centerOffset = (colIndex - (charsOnThisLine - 1) / 2) * 11;
     const lineYOffset = 130 + lineIndex * 30;
 
     const randomX = (Math.random() - 0.5) * 90;
@@ -41,6 +43,7 @@ function makeParticles(id: string, text: string) {
       key: `${id}-${index}`,
       char,
       index,
+      delay: index * staggerStep,
       centerOffset,
       lineYOffset,
       randomX,
@@ -72,6 +75,8 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
   const [isProfileCardOpen, setIsProfileCardOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const animTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const entryLength = inputText.trim().length;
+  const overLimit = entryLength > MAX_ENTRY_LENGTH;
 
   useEffect(() => {
     return () => {
@@ -83,20 +88,20 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
 
 
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const val = e.target.value;
-    setInputText(val);
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 180)}px`;
-    }
-  };
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const scrollTop = textarea.scrollTop;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+    textarea.scrollTop = scrollTop;
+  }, [inputText]);
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmed = inputText.trim();
 
-    if (!trimmed) {
+    if (!trimmed || overLimit) {
       return;
     }
 
@@ -108,19 +113,15 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
 
     // Trigger text swallow animation with unique ID
     const animId = crypto.randomUUID();
-    setSunkText({ id: animId, particles: makeParticles(animId, trimmed.slice(0, 240)) });
+    const particles = makeParticles(animId, trimmed);
+    setSunkText({ id: animId, particles });
     setIsAbsorbing(true);
 
     onAddQuestion(trimmed);
     setInputText('');
 
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-    }
-
-    // Ensure timeout accommodates the full animation duration for all characters
-    const totalChars = trimmed.length;
-    const totalDurationMs = Math.max(1200, Math.min(2000, Math.floor(totalChars * 8 + 1050)));
+    const lastDelayMs = particles.length > 0 ? particles[particles.length - 1].delay * 1000 : 0;
+    const totalDurationMs = Math.max(1200, Math.ceil(lastDelayMs + 1050));
 
     animTimeoutRef.current = setTimeout(() => {
       setIsAbsorbing(false);
@@ -380,7 +381,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
                   }}
                   transition={{
                     duration: 0.95,
-                    delay: p.index * 0.008,
+                    delay: p.delay,
                     ease: [0.25, 0.1, 0.25, 1],
                   }}
                   className="absolute inline-block font-sans font-bold text-base sm:text-xl text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.7)] drop-shadow-[0_0_18px_rgba(251,191,36,0.4)] drop-shadow-[0_0_25px_rgba(56,189,248,0.25)] tracking-wide"
@@ -394,7 +395,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
       </div>
 
       {/* Bottom Central Type Bar */}
-      <div className="w-full max-w-xl flex flex-col items-center space-y-3 z-20 pb-4 relative">
+      <div className="relative z-20 flex w-full max-w-xl flex-col items-center space-y-3 pb-32 lg:pb-4">
         <form onSubmit={handleSubmit} className="w-full relative">
           <LiquidGlass
             aberrationIntensity={1.8}
@@ -406,32 +407,41 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
             glowOnHoverOnly={true}
             className="w-full border border-white/15 focus-within:border-white/40 transition-all duration-300 shadow-[0_4px_30px_rgba(0,0,0,0.6)] relative flex items-center"
           >
-            <textarea
-              maxLength={10_000}
-              ref={textareaRef}
-              value={inputText}
-              onChange={handleInputChange}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSubmit();
-                }
-              }}
-              rows={1}
-              placeholder="What's on your mind..."
-              className="w-full px-6 py-4 rounded-[20px] bg-transparent text-zinc-100 placeholder-zinc-400 font-sans text-base sm:text-lg focus:outline-none pr-14 tracking-wide resize-none min-h-[58px] max-h-[180px] custom-scrollbar overflow-y-auto leading-relaxed"
-              autoFocus
-            />
-            <motion.button
-              whileHover={{ scale: 1.1, rotate: 5 }}
-              whileTap={{ scale: 0.88 }}
-              type="submit"
-              className="absolute right-3.5 bottom-3.5 p-2 rounded-xl bg-white/10 hover:bg-white/25 text-white transition-all focus:outline-none z-20"
-              title="Swallow Question"
-            >
-              <CornerDownLeft className="w-4 h-4 drop-shadow-[0_0_8px_rgba(255,255,255,0.9)]" />
-            </motion.button>
+            <div className="flex w-full min-w-0 items-end gap-2 px-2">
+              <textarea
+                ref={textareaRef}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    handleSubmit();
+                  }
+                }}
+                rows={1}
+                placeholder="What's on your mind..."
+                aria-invalid={overLimit}
+                aria-describedby={overLimit ? 'doubt-length-error' : undefined}
+                className="min-h-[58px] max-h-[min(42dvh,22rem)] min-w-0 flex-1 resize-none overflow-y-auto whitespace-pre-wrap rounded-[20px] bg-transparent px-4 py-4 font-sans text-base leading-relaxed tracking-wide text-zinc-100 placeholder-zinc-400 focus:outline-none custom-scrollbar [overflow-wrap:anywhere] sm:text-lg"
+                autoFocus
+              />
+              <motion.button
+                whileHover={{ scale: 1.1, rotate: 5 }}
+                whileTap={{ scale: 0.88 }}
+                type="submit"
+                disabled={overLimit}
+                className="mb-2 mr-1 shrink-0 rounded-xl bg-white/10 p-2 text-white transition-all hover:bg-white/25 focus:outline-none disabled:opacity-50"
+                title="Swallow Question"
+              >
+                <CornerDownLeft className="w-4 h-4 drop-shadow-[0_0_8px_rgba(255,255,255,0.9)]" />
+              </motion.button>
+            </div>
           </LiquidGlass>
+          {overLimit && (
+            <p id="doubt-length-error" role="status" className="mt-2 px-2 text-sm text-amber-200">
+              Split this into shorter doubts of {MAX_ENTRY_LENGTH.toLocaleString()} characters or fewer.
+            </p>
+          )}
         </form>
       </div>
 

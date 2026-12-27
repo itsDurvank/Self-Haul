@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { MAX_ENTRY_LENGTH } from '@/lib/entry-limits';
 
-export const MAX_ENTRY_LENGTH = 10_000;
 export const MAX_SESSION_ENTRIES = 200;
 
 export function isUuid(value: unknown): value is string {
