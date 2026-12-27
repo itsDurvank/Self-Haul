@@ -22,8 +22,12 @@ interface DumpScreenProps {
 function makeParticles(id: string, text: string) {
   const total = text.length;
   const maxCharsPerLine = typeof window !== 'undefined' && window.innerWidth < 768 ? 45 : 120;
+  const particles = [];
 
-  return text.split('').map((char, index) => {
+  for (let index = 0; index < total; index++) {
+    const char = text[index];
+    if (char === ' ' || char === '\n' || char === '\r' || char === '\t') continue;
+
     const lineIndex = Math.floor(index / maxCharsPerLine);
     const colIndex = index % maxCharsPerLine;
     const charsOnThisLine = Math.min(
@@ -38,7 +42,7 @@ function makeParticles(id: string, text: string) {
     const randomY = (Math.random() - 0.5) * 70;
     const randomRotate = (Math.random() - 0.5) * 480;
 
-    return {
+    particles.push({
       key: `${id}-${index}`,
       char,
       index,
@@ -47,8 +51,10 @@ function makeParticles(id: string, text: string) {
       randomX,
       randomY,
       randomRotate,
-    };
-  });
+    });
+  }
+
+  return particles;
 }
 
 interface SunkTextAnimation {
@@ -89,6 +95,10 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
+    if (!inputText) {
+      textarea.style.height = '';
+      return;
+    }
     const scrollTop = textarea.scrollTop;
     textarea.style.height = 'auto';
     textarea.style.height = `${textarea.scrollHeight}px`;
@@ -368,7 +378,6 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
                     y: p.lineYOffset,
                     scale: 1,
                     rotate: 0,
-                    filter: 'blur(0px)',
                   }}
                   animate={{
                     opacity: [1, 1, 0.7, 0],
@@ -376,16 +385,15 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
                     y: [p.lineYOffset, p.lineYOffset * 0.4 + p.randomY, -5],
                     scale: [1, 1.35, 0.25, 0],
                     rotate: [0, p.randomRotate, p.randomRotate * 1.8],
-                    filter: ['blur(0px)', 'blur(1px)', 'blur(12px)'],
                   }}
                   transition={{
                     duration: 0.95,
                     delay: p.index * 0.008,
                     ease: [0.25, 0.1, 0.25, 1],
                   }}
-                  className="absolute inline-block font-sans font-bold text-base sm:text-xl text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.7)] drop-shadow-[0_0_18px_rgba(251,191,36,0.4)] drop-shadow-[0_0_25px_rgba(56,189,248,0.25)] tracking-wide"
+                  className="absolute inline-block font-sans font-bold text-base sm:text-xl text-white tracking-wide [text-shadow:0_0_8px_rgba(255,255,255,0.7),0_0_18px_rgba(251,191,36,0.4),0_0_25px_rgba(56,189,248,0.25)]"
                 >
-                  {p.char === ' ' ? '\u00A0' : p.char}
+                  {p.char}
                 </motion.span>
               ))}
             </motion.div>
