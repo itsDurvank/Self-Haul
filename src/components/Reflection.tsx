@@ -93,16 +93,29 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
         }),
       });
 
-      const data = await res.json();
+      const text = await res.text();
+      let data: { error?: string; reply?: string } = {};
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch {
+          throw new Error(
+            res.status === 504
+              ? 'This took too long to respond. Please try again.'
+              : 'Chat is temporarily unavailable. Please try again.',
+          );
+        }
+      }
       if (!res.ok) throw new Error(data.error || 'Chat request failed.');
 
       if (data.reply) {
+        const reply = data.reply;
         setChatMessages((prev) => [
           ...prev,
           {
             id: crypto.randomUUID(),
             role: 'assistant',
-            content: data.reply,
+            content: reply,
           },
         ]);
         soundEngine.playAstralChime();

@@ -73,7 +73,21 @@ async function post(path: string, body: object) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const result = await response.json();
+  const text = await response.text();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let result: any = {};
+  if (text) {
+    try {
+      result = JSON.parse(text);
+    } catch {
+      throw new RequestError(
+        response.status === 504
+          ? 'This took too long to respond. Please try again.'
+          : 'Service is temporarily unavailable. Please try again.',
+        response.status,
+      );
+    }
+  }
   if (!response.ok) {
     throw new RequestError(result.error || 'Something went wrong. Please try again.', response.status, result.code);
   }

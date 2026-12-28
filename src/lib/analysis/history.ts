@@ -40,7 +40,11 @@ export function summarizeHistoricalTrends(records: HistoricalRecord[]): Historic
   const safe = records.filter(safeRecord);
   if (!safe.length) return undefined;
 
-  const sorted = [...safe].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
+  const toDateKey = (value: string | Date | null | undefined) => {
+    if (!value) return '';
+    return value instanceof Date ? value.toISOString() : String(value);
+  };
+  const sorted = [...safe].sort((a, b) => toDateKey(a.createdAt).localeCompare(toDateKey(b.createdAt)));
   const sessionKeys = new Set(sorted.map((r) => r.sessionId || r.questionId));
   const domainCounts: Record<string, number> = {};
   const patternCounts = new Map<string, { count: number; domains: Set<string> }>();
