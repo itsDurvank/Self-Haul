@@ -521,7 +521,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
                               className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
                             >
                               <div className="text-[10px] font-mono text-zinc-400 mb-1 px-1">
-                                {msg.role === 'user' ? 'YOU' : 'SOCRATIC INQUIRER'}
+                                {msg.role === 'user' ? 'YOU' : 'SELF-HAUL AI'}
                               </div>
                               <div
                                 className={`p-3.5 sm:p-4 rounded-2xl max-w-[88%] text-sm font-sans leading-relaxed ${
@@ -537,7 +537,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
 
                           {isSendingChat && (
                             <div className="flex flex-col items-start space-y-1">
-                              <span className="text-[10px] font-mono text-zinc-400 px-1">SOCRATIC INQUIRER</span>
+                              <span className="text-[10px] font-mono text-zinc-400 px-1">SELF-HAUL AI</span>
                               <div className="p-3.5 rounded-2xl bg-black/60 border border-white/10 flex items-center gap-2">
                                 <div className="w-4 h-4 rounded-full border-2 border-cyan-400/30 border-t-cyan-400 animate-spin" />
                                 <span className="text-xs font-mono text-zinc-300 animate-pulse">
