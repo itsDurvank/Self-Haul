@@ -479,7 +479,7 @@ const REFLECTION_SCENE_INSTRUCTION = `Write a short fictional scene the reader c
 - Keep the exact emotional stakes, what pulls the character in each direction, what feels at risk, and what is still uncertain. Keep feeling words at the same strength as in the outline. Hesitation does not mean terror, and wanting time alone does not mean desperation.
 - Avoid inventing heavy unrelated crises that weren't in the outline (like unpaid rent, a death, illness, or family debt).
 - Tell the scene in two or three short sentences, aiming for 35 to 55 words, in the specified language. Use natural everyday words a friend would say out loud. End before the character decides.
-- Write in third person using the character's name (never open with "Someone"). Return only the scene. Leave advice, judgments, and solutions out. Use generic descriptions for brands, products, and websites.
+- Write in third person using the character's name (never open with "Someone"). Return only the scene. Leave advice, judgments, and solutions out. Use generic descriptions for brands, products, and websites.`;
 
 const REFLECTION_SCENE_REVIEW = `Review whether the fictional scene preserves the emotional dilemma and tension of the original. A fictional first name, a slightly different everyday setting or analogy (such as a hobby, sport, studio, project, or different workplace), ordinary objects, and small pausing actions are ALL encouraged for psychological distance and must NOT be listed as issues.
 
