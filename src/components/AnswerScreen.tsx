@@ -148,17 +148,17 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
               const closingQuestion = match ? match[2].trim() : '';
               const wordCount = trimmed.split(/\s+/).length;
               const storyClass = wordCount <= 35
-                ? 'max-w-2xl text-2xl sm:text-4xl leading-snug'
+                ? 'max-w-xl text-2xl sm:text-4xl leading-snug'
                 : wordCount <= 65
-                  ? 'max-w-3xl text-xl sm:text-3xl leading-relaxed'
-                  : 'max-w-4xl text-lg sm:text-2xl leading-relaxed';
+                  ? 'max-w-2xl text-xl sm:text-3xl leading-relaxed'
+                  : 'max-w-3xl text-lg sm:text-2xl leading-relaxed';
               return (
                 <div className={`mx-auto flex flex-col items-center space-y-4 px-2 sm:px-6 ${storyClass}`}>
                   <h2 className="font-serif font-light text-zinc-100 [text-wrap:balance] drop-shadow-[0_0_20px_rgba(255,255,255,0.2)]">
                     &ldquo;{story}&rdquo;
                   </h2>
                   {closingQuestion && (
-                    <p className="font-serif italic text-base sm:text-xl text-cyan-100/90 [text-wrap:balance]">
+                    <p className="font-serif font-light italic text-base sm:text-xl text-zinc-100 [text-wrap:balance] drop-shadow-[0_0_20px_rgba(255,255,255,0.2)]">
                       {closingQuestion}
                     </p>
                   )}
