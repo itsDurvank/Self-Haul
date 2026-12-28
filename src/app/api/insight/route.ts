@@ -33,10 +33,7 @@ export async function POST(req: Request) {
     const concerns = recentIds.map((id) => concernsById.get(id) ?? '');
     const [deletionRevision, memories] = await Promise.all([
       loadMemoryRevision(supabase, userId),
-      Promise.race([
-        loadRelevantMemory(supabase, userId, questionIds, concerns),
-        new Promise<[]>((resolve) => setTimeout(() => resolve([]), 2_500)),
-      ]),
+      loadRelevantMemory(supabase, userId, questionIds, concerns, { source: 'insight', timeoutMs: 2_500 }),
     ]);
     const rawInsight = await generateInsightGapAnalysis(reflectionEvidence(relevant), memories);
     const hasWrittenAnswer = relevant.some((entry) => Boolean(entry.user_response_answer?.trim()));

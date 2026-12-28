@@ -156,52 +156,199 @@ export async function loadMemoryRevision(db: ServerDatabase, userId: string) {
   return data?.deletion_revision ?? 0;
 }
 
-export async function loadRelevantMemory(
-  db: ServerDatabase, userId: string, currentIds: string[], queries: string[],
-): Promise<ReflectionEvidence[]> {
+export interface MemoryRetrievalTelemetry {
+  source: 'insight' | 'chat' | 'unknown';
+  durationMs: number;
+  queryCount: number;
+  candidateCount: number;
+  selectedIds: string[];
+  similarities: Record<string, number>;
+  empty: boolean;
+  timedOut: boolean;
+}
+
+export interface LoadMemoryOptions {
+  source?: 'insight' | 'chat';
+  timeoutMs?: number;
+  onTelemetry?: (telemetry: MemoryRetrievalTelemetry) => void;
+}
+
+interface MatchRow {
+  question_id: string;
+  analysis_json?: ExtractedQuestionAnalysis | null;
+  similarity?: number | null;
+}
+
+function logMemoryTelemetry(telemetry: MemoryRetrievalTelemetry) {
+  globalThis.console?.info?.('[Self-Haul RAG]', JSON.stringify(telemetry));
+}
+
+export async function retrieveRelevantMemory(
+  db: ServerDatabase,
+  userId: string,
+  currentIds: string[],
+  queries: string[],
+  options: LoadMemoryOptions = {},
+): Promise<{ memories: ReflectionEvidence[]; telemetry: MemoryRetrievalTelemetry }> {
+  const startedAt = Date.now();
+  const source = options.source ?? 'unknown';
   const memoryLimit = 3;
   const perConcernLimit = 2;
   const current = new Set(currentIds);
   const distinctQueries = [...new Set(queries.map((query) => query.trim()).filter(Boolean))].slice(0, memoryLimit);
-  const matches = await Promise.all(distinctQueries.map(async (query) => {
-    const embedding = await generateTextEmbedding(query);
-    if (!embedding) return [];
-    const { data, error } = await db.rpc('match_question_analysis', {
-      query_embedding: embedding, match_threshold: 0.65, match_count: 12,
+
+  const emit = (partial: Omit<MemoryRetrievalTelemetry, 'source' | 'durationMs' | 'queryCount'>) => {
+    const telemetry: MemoryRetrievalTelemetry = {
+      source,
+      durationMs: Date.now() - startedAt,
+      queryCount: distinctQueries.length,
+      ...partial,
+    };
+    if (options.onTelemetry) options.onTelemetry(telemetry);
+    logMemoryTelemetry(telemetry);
+    return telemetry;
+  };
+
+  if (!distinctQueries.length) {
+    const telemetry = emit({ candidateCount: 0, selectedIds: [], similarities: {}, empty: true, timedOut: false });
+    return { memories: [], telemetry };
+  }
+
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+  const run = async (): Promise<{ memories: ReflectionEvidence[]; telemetry: MemoryRetrievalTelemetry }> => {
+    const analysisById = new Map<string, ExtractedQuestionAnalysis>();
+    const similarityById = new Map<string, number>();
+    let candidateCount = 0;
+
+    const matches = await Promise.all(distinctQueries.map(async (query) => {
+      const embedding = await generateTextEmbedding(query);
+      if (!embedding) return [];
+      const { data, error } = await db.rpc('match_question_analysis', {
+        query_embedding: embedding, match_threshold: 0.65, match_count: 12,
+      });
+      if (error || !Array.isArray(data)) return [];
+      candidateCount += data.length;
+
+      const seen = new Set<string>();
+      const orderedIds: string[] = [];
+      for (const row of data as MatchRow[]) {
+        const id = row.question_id;
+        if (!id || current.has(id)) continue;
+        if (typeof row.similarity === 'number' && Number.isFinite(row.similarity)) {
+          const prev = similarityById.get(id);
+          if (prev === undefined || row.similarity > prev) similarityById.set(id, row.similarity);
+        }
+        if (row.analysis_json && !analysisById.has(id)) {
+          analysisById.set(id, row.analysis_json);
+        }
+        if (!seen.has(id)) {
+          seen.add(id);
+          orderedIds.push(id);
+        }
+      }
+      return orderedIds;
+    }));
+
+    const ranked = new Set<string>();
+    for (let rank = 0; rank < perConcernLimit; rank++) {
+      for (const group of matches) {
+        if (rank < group.length) ranked.add(group[rank]);
+      }
+    }
+    const ids = [...ranked].slice(0, memoryLimit);
+    if (!ids.length) {
+      const telemetry = emit({ candidateCount, selectedIds: [], similarities: {}, empty: true, timedOut: false });
+      return { memories: [], telemetry };
+    }
+
+    const [{ data: questions, error: questionsError }, { data: answers, error: answersError }] = await Promise.all([
+      db.from('questions').select('id, raw_text, created_at').eq('user_id', userId).in('id', ids),
+      db.from('answers').select('question_id, raw_text, answer_analysis, deltas').eq('user_id', userId).in('question_id', ids),
+    ]);
+    if (questionsError || answersError) {
+      const telemetry = emit({ candidateCount, selectedIds: [], similarities: {}, empty: true, timedOut: false });
+      return { memories: [], telemetry };
+    }
+
+    const questionsById = new Map((questions ?? []).map((question) => [
+      question.id,
+      { rawText: question.raw_text as string, createdAt: (question as { created_at?: string }).created_at },
+    ]));
+    const answersById = new Map((answers ?? []).map((answer) => [
+      answer.question_id,
+      answer as StoredAnswer & { question_id: string },
+    ]));
+
+    const selectedIds: string[] = [];
+    const similarities: Record<string, number> = {};
+    const memories = ids.flatMap((id): ReflectionEvidence[] => {
+      const row = questionsById.get(id);
+      if (!row?.rawText || directSafetyHandoff(row.rawText)) return [];
+      const answerRow = answersById.get(id);
+      const rawAnswer = answerRow?.raw_text;
+      const safeAnswer = !rawAnswer || rawAnswer === '[Skipped]' || directSafetyHandoff(rawAnswer)
+        ? undefined
+        : rawAnswer;
+
+      const analysis = analysisById.get(id);
+      const hints = (analysis || (safeAnswer && (answerRow?.answer_analysis || answerRow?.deltas)))
+        ? compactHints({
+          ...(analysis ?? {}),
+          input: { raw_text: row.rawText, entry_id: id, timestamp: row.createdAt ?? '' },
+          user_response_answer: safeAnswer ?? null,
+          answer_analysis: safeAnswer ? (answerRow?.answer_analysis ?? null) : null,
+          deltas: safeAnswer ? (answerRow?.deltas ?? null) : null,
+        })
+        : undefined;
+
+      selectedIds.push(id);
+      const sim = similarityById.get(id);
+      if (sim !== undefined) similarities[id] = Math.round(sim * 10000) / 10000;
+
+      return [{
+        thought: row.rawText,
+        ...(safeAnswer ? { answer: safeAnswer } : {}),
+        ...(row.createdAt ? { createdAt: row.createdAt } : {}),
+        ...(hints ? { hints } : {}),
+      }];
     });
-    if (error || !Array.isArray(data)) return [];
-    return [...new Set(
-      (data as { question_id: string }[]).map((row) => row.question_id).filter((id) => !current.has(id)),
-    )];
-  }));
-  const ranked = new Set<string>();
-  for (let rank = 0; rank < perConcernLimit; rank++) {
-    for (const group of matches) {
-      if (rank < group.length) ranked.add(group[rank]);
+
+    const telemetry = emit({
+      candidateCount,
+      selectedIds,
+      similarities,
+      empty: memories.length === 0,
+      timedOut: false,
+    });
+    return { memories, telemetry };
+  };
+
+  if (options.timeoutMs && options.timeoutMs > 0) {
+    try {
+      return await Promise.race([
+        run(),
+        new Promise<{ memories: ReflectionEvidence[]; telemetry: MemoryRetrievalTelemetry }>((resolve) => {
+          timeoutHandle = setTimeout(() => {
+            const telemetry = emit({ candidateCount: 0, selectedIds: [], similarities: {}, empty: true, timedOut: true });
+            resolve({ memories: [], telemetry });
+          }, options.timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
     }
   }
-  const ids = [...ranked].slice(0, memoryLimit);
-  if (!ids.length) return [];
 
-  const [{ data: questions, error: questionsError }, { data: answers, error: answersError }] = await Promise.all([
-    db.from('questions').select('id, raw_text, created_at').eq('user_id', userId).in('id', ids),
-    db.from('answers').select('question_id, raw_text').eq('user_id', userId).in('question_id', ids),
-  ]);
-  if (questionsError || answersError) return [];
+  return run();
+}
 
-  const questionsById = new Map((questions ?? []).map((question) => [
-    question.id,
-    { rawText: question.raw_text as string, createdAt: (question as { created_at?: string }).created_at },
-  ]));
-  const answersById = new Map((answers ?? []).map((answer) => [answer.question_id, answer.raw_text as string]));
-  return ids.flatMap((id) => {
-    const row = questionsById.get(id);
-    const answer = answersById.get(id);
-    if (!row?.rawText || directSafetyHandoff(row.rawText)) return [];
-    return [{
-      thought: row.rawText,
-      answer: !answer || answer === '[Skipped]' || directSafetyHandoff(answer) ? undefined : answer,
-      ...(row.createdAt ? { createdAt: row.createdAt } : {}),
-    }];
-  });
+export async function loadRelevantMemory(
+  db: ServerDatabase,
+  userId: string,
+  currentIds: string[],
+  queries: string[],
+  options: LoadMemoryOptions = {},
+): Promise<ReflectionEvidence[]> {
+  const { memories } = await retrieveRelevantMemory(db, userId, currentIds, queries, options);
+  return memories;
 }

@@ -45,7 +45,9 @@ export async function POST(req: Request) {
     const ritualSafety = context && ritualHandoff(context.entries);
     if (ritualSafety) return NextResponse.json({ reply: GUIDE_HANDOFFS[ritualSafety] });
     if (context?.pending) return apiError('This ritual is still being analyzed. Try again shortly.', 409);
-    const memories = memoryQuery ? await loadRelevantMemory(supabase, userId, questionIds, [memoryQuery]) : [];
+    const memories = memoryQuery
+      ? await loadRelevantMemory(supabase, userId, questionIds, [memoryQuery], { source: 'chat' })
+      : [];
     const reply = await generateSocraticChatReply(
       scope === 'new_reflection' ? messages.slice(-1) : messages,
       context ? reflectionEvidence(context.entries) : [],
