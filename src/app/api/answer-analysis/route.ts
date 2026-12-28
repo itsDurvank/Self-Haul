@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { apiError, authorize, checkAiQuota, isUuid, readBody, unavailable } from '@/lib/api';
 import { directSafetyHandoff } from '@/lib/analysis/guide-handoffs';
+import { formatAreaSnapshotSummary, type HistoricalRecord } from '@/lib/analysis/history';
 import { findAnalysis, findQuestion } from '@/lib/analysis/session';
 import { EMBEDDING_MODEL, extractAnswerAnalysis, generateTextEmbedding } from '@/lib/gemini/client';
 import { computeDeltas } from '@/lib/analysis/math';
@@ -49,10 +50,46 @@ export async function POST(req: Request) {
       }
 
       const domain = analysis.analysis_json.life_domain ?? 'other';
+      const { data: domainAnalyses } = await supabase
+        .from('question_analysis')
+        .select('question_id, analysis_json')
+        .eq('user_id', userId)
+        .filter('analysis_json->>life_domain', 'eq', domain);
+      const domainIds = [...new Set((domainAnalyses ?? []).map((row) => row.question_id as string))];
+      let snapshotSummary = formatAreaSnapshotSummary(domain, [{
+        questionId,
+        rawText: question.raw_text,
+        analysis: analysis.analysis_json,
+        answerText: answer.raw_text,
+        answerAnalysis: result,
+        deltas,
+      }]);
+      if (domainIds.length) {
+        const [{ data: domainQuestions }, { data: domainAnswers }] = await Promise.all([
+          supabase.from('questions').select('id, session_id, raw_text, created_at').eq('user_id', userId).in('id', domainIds),
+          supabase.from('answers').select('question_id, raw_text, answer_analysis, deltas').eq('user_id', userId).in('question_id', domainIds),
+        ]);
+        const aByQ = new Map((domainAnalyses ?? []).map((r) => [r.question_id as string, r.analysis_json]));
+        const ansByQ = new Map((domainAnswers ?? []).map((r) => [r.question_id as string, r]));
+        const domainRecords: HistoricalRecord[] = (domainQuestions ?? []).map((q) => {
+          const ans = ansByQ.get(q.id as string);
+          return {
+            questionId: q.id as string,
+            sessionId: (q as { session_id?: string | null }).session_id ?? null,
+            rawText: q.raw_text as string,
+            createdAt: (q as { created_at?: string | null }).created_at ?? null,
+            analysis: aByQ.get(q.id as string) ?? null,
+            answerText: ans?.raw_text ?? null,
+            answerAnalysis: ans?.answer_analysis ?? null,
+            deltas: ans?.deltas ?? null,
+          };
+        });
+        snapshotSummary = formatAreaSnapshotSummary(domain, domainRecords);
+      }
       const { error: memoryError } = await supabase.rpc('save_ritual_memory', {
-        p_question_ids: [questionId], p_life_domain: domain,
-        p_summary: 'Stated concern: ' + concern + '\nAdvice: ' + result.answer_summary +
-          '\nAgency change: ' + (deltas.agency_delta ?? 'unknown'),
+        p_question_ids: [questionId],
+        p_life_domain: domain,
+        p_summary: snapshotSummary,
       });
       if (memoryError) console.warn('Self-Haul area snapshot update failed');
     }

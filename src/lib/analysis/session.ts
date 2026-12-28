@@ -122,9 +122,11 @@ function compactHints(entry: SessionExtraction): ReflectionEvidence['hints'] | u
   if (entry.ownership_score != null) hints.ownershipScore = entry.ownership_score;
   if (entry.self_talk_valence) hints.selfTalkValence = entry.self_talk_valence;
   if (entry.coping_response) hints.copingResponse = entry.coping_response;
-  if (entry.evidence_explicit?.length) hints.doubtEvidence = entry.evidence_explicit;
+  if (entry.evidence_paraphrased?.length) hints.doubtEvidence = entry.evidence_paraphrased;
+  else if (entry.evidence_explicit?.length) hints.doubtEvidence = entry.evidence_explicit;
   if (entry.answer_analysis?.answer_summary) hints.answerSummary = entry.answer_analysis.answer_summary;
-  if (entry.answer_analysis?.evidence_explicit?.length) hints.answerEvidence = entry.answer_analysis.evidence_explicit;
+  if (entry.answer_analysis?.evidence_paraphrased?.length) hints.answerEvidence = entry.answer_analysis.evidence_paraphrased;
+  else if (entry.answer_analysis?.evidence_explicit?.length) hints.answerEvidence = entry.answer_analysis.evidence_explicit;
   if (entry.deltas) {
     const deltas: Partial<AnswerDeltas> = {};
     for (const [key, value] of Object.entries(entry.deltas) as [keyof AnswerDeltas, AnswerDeltas[keyof AnswerDeltas]][]) {
@@ -263,7 +265,9 @@ export function computeBehavioralRelevance(
   }
 
   if (maxWeight === 0) return null;
-  return score / maxWeight;
+  // Damp sparse overlaps so a single weak signal (e.g., emotion alone) cannot score 1.0.
+  const confidence = Math.min(1, maxWeight / 0.55);
+  return (score / maxWeight) * confidence;
 }
 
 interface MatchRow {

@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { GUIDE_HANDOFFS, isGuideHandoff, type GuideHandoff } from '@/lib/analysis/guide-handoffs';
-import type { ExtractedAnswerAnalysis, ExtractedQuestionAnalysis, ReflectionEvidence, ReflectionMessage } from '@/types/selfhaul';
+import type { ExtractedAnswerAnalysis, ExtractedQuestionAnalysis, HistoricalSummary, ReflectionEvidence, ReflectionMessage } from '@/types/selfhaul';
 
 export function getAi() {
   return new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
@@ -67,98 +67,202 @@ async function callGeminiWithExponentialBackoff<T>(
   }
 }
 
-export interface ExtractedAnalysis {
-  input: {
-    raw_text: string;
-    entry_id?: string;
-    timestamp: string;
-  };
-  emotional_state: {
-    primary_emotions: Array<{
-      emotion: string;
-      intensity: number;
-      confidence: number;
-    }>;
-    overall_intensity: number;
-    valence: number;
-    vulnerability: number;
-  };
-  situation: {
-    life_domain: string;
-    sub_domain?: string | null;
-    time_orientation: string;
-    uncertainty_level: number;
-    perceived_threat: number;
-  };
-  trigger: {
-    trigger_type?: string | null;
-    trigger_source?: string | null;
-    trigger_description?: string | null;
-    confidence?: number | null;
-  };
-  concern: {
-    stated_concern: string;
-    feared_outcome?: string | null;
-    feared_consequence?: string | null;
-    underlying_need?: string | null;
-    core_concern?: string | null;
-  };
-  cognitive_state: {
-    certainty?: number | null;
-    perceived_control?: number | null;
-    locus_of_control?: string | null;
-    self_efficacy?: number | null;
-    rumination?: number | null;
-    catastrophizing?: number | null;
-    cognitive_distortions?: string[];
-    distortion_confidence?: number;
-  };
-  behavioral_state: {
-    action_orientation?: string | null;
-    avoidance?: number | null;
-    reassurance_seeking?: number | null;
-    coping_response?: string | null;
-    resolution_status?: string | null;
-  };
-  self_relation: {
-    self_criticism?: number | null;
-    self_blame?: number | null;
-    self_worth_threat?: number | null;
-    comparison?: number | null;
-    self_talk_valence?: string | null;
-  };
-  gap_indicators: {
-    insight_vs_action_gap?: number | null;
-    responsibility_gap?: number | null;
-    stated_vs_demonstrated_agency?: string | null;
-    victim_framing_flag?: boolean | null;
-    notes?: string | null;
-  };
-  clinical_pattern_flags: {
-    repetitive_intrusive_thought?: boolean | null;
-    compulsive_behavior_described?: boolean | null;
-    ego_dystonic_marker?: boolean | null;
-    reassurance_seeking_pattern?: boolean | null;
-    flag_confidence?: number;
-    flag_basis?: string | null;
-    recommend_professional_review?: boolean;
-  };
-  expression: {
-    rawness: number;
-    directness: number;
-    urgency: number;
-    formality: number;
-  };
-  recurrence: {
-    signal?: string | null;
-    matched_entry_ids?: string[];
-  };
-  evidence: {
-    explicit: string[];
-    inferred: string[];
-  };
-  overall_confidence: number;
+const QUESTION_LIFE_DOMAINS = new Set(['career', 'relationship', 'self-worth', 'family', 'health', 'money', 'identity', 'other']);
+const PRIMARY_EMOTIONS = new Set(['fear', 'shame', 'anger', 'sadness', 'guilt', 'confusion', 'hope', 'disgust', 'envy']);
+const TRIGGER_TYPES = new Set([
+  'social_comparison', 'rejection_or_criticism', 'conflict', 'failure_or_mistake', 'uncertainty',
+  'financial_pressure', 'health_concern', 'memory_or_anniversary', 'isolation', 'other',
+]);
+const LOCUS_VALUES = new Set(['internal', 'mixed', 'external']);
+const ACTION_ORIENTATION_VALUES = new Set(['action-taken', 'intention-stated', 'rumination-only']);
+const SELF_TALK_VALUES = new Set(['compassionate', 'neutral', 'critical']);
+const RESOLUTION_VALUES = new Set(['unresolved', 'in-progress', 'resolved']);
+const COPING_VALUES = new Set(['problem-focused', 'emotion-focused', 'avoidant']);
+
+function nullableScore(value: unknown, min: number, max: number): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : null;
 }
+
+function nullableEnum<T extends string>(value: unknown, allowed: Set<string>): T | null {
+  return typeof value === 'string' && allowed.has(value) ? (value as T) : null;
+}
+
+function nullableString(value: unknown, maxLen = 500): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, maxLen) : null;
+}
+
+function nullableBool(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+function stringList(value: unknown, maxItems = 8, maxLen = 200): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
+    .map((item) => item.trim().slice(0, maxLen))
+    .slice(0, maxItems);
+}
+
+/**
+ * Runtime validator for question extraction payloads.
+ * Preserves null discipline: invalid/out-of-range fields become null, never fabricated defaults.
+ * Distinguishes paraphrased analytical evidence from verbatim quotations.
+ */
+export function validateQuestionAnalysis(
+  raw: unknown,
+  rawText: string,
+  entryId?: string,
+): ExtractedQuestionAnalysis | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const parsed = raw as Record<string, unknown>;
+  const lifeDomain = nullableEnum<string>(parsed.life_domain, QUESTION_LIFE_DOMAINS);
+  const statedConcern = nullableString(parsed.stated_concern, 400);
+  const primaryEmotion = nullableEnum<string>(parsed.primary_emotion, PRIMARY_EMOTIONS);
+  const agencyScore = nullableScore(parsed.agency_score, 0, 10);
+  if (!lifeDomain && !statedConcern && !primaryEmotion && agencyScore === null) return null;
+
+  const rawFlags = parsed.clinical_pattern_flags && typeof parsed.clinical_pattern_flags === 'object'
+    ? parsed.clinical_pattern_flags as Record<string, unknown>
+    : undefined;
+  const paraphrased = stringList(
+    parsed.evidence_paraphrased ?? parsed.evidence_explicit ?? (parsed.evidence as { explicit?: unknown } | undefined)?.explicit,
+  );
+  const emotionIntensity = nullableScore(parsed.emotion_intensity, 0, 1);
+  const triggerConfidence = nullableScore(parsed.trigger_confidence, 0, 1);
+  const overallIntensity = nullableScore(parsed.overall_intensity, 0, 1);
+  const overallConfidence = nullableScore(parsed.overall_confidence, 0, 1);
+
+  return {
+    input: {
+      raw_text: rawText,
+      entry_id: entryId,
+      timestamp: new Date().toISOString(),
+    },
+    life_domain: lifeDomain ?? undefined,
+    stated_concern: statedConcern ?? undefined,
+    core_concern: nullableString(parsed.core_concern, 400),
+    primary_emotion: primaryEmotion ?? undefined,
+    emotion_intensity: emotionIntensity ?? undefined,
+    trigger_type: nullableEnum<string>(parsed.trigger_type, TRIGGER_TYPES),
+    trigger_description: nullableString(parsed.trigger_description, 300),
+    trigger_confidence: triggerConfidence,
+    cognitive_distortions: stringList(parsed.cognitive_distortions, 8, 60),
+    agency_score: agencyScore,
+    locus_of_control: nullableEnum<'internal' | 'mixed' | 'external'>(parsed.locus_of_control, LOCUS_VALUES),
+    action_orientation: nullableEnum<'action-taken' | 'intention-stated' | 'rumination-only'>(parsed.action_orientation, ACTION_ORIENTATION_VALUES),
+    ownership_score: nullableScore(parsed.ownership_score, 0, 10),
+    overall_intensity: overallIntensity ?? undefined,
+    self_talk_valence: nullableEnum<'compassionate' | 'neutral' | 'critical'>(parsed.self_talk_valence, SELF_TALK_VALUES),
+    resolution_status: nullableEnum<'unresolved' | 'in-progress' | 'resolved'>(parsed.resolution_status, RESOLUTION_VALUES),
+    coping_response: nullableEnum<'problem-focused' | 'emotion-focused' | 'avoidant'>(parsed.coping_response, COPING_VALUES),
+    clinical_pattern_flags: rawFlags ? {
+      repetitive_intrusive_thought: nullableBool(rawFlags.repetitive_intrusive_thought),
+      compulsive_behavior_described: nullableBool(rawFlags.compulsive_behavior_described),
+      ego_dystonic_marker: nullableBool(rawFlags.ego_dystonic_marker),
+      reassurance_seeking_pattern: nullableBool(rawFlags.reassurance_seeking_pattern),
+      flag_confidence: nullableScore(rawFlags.flag_confidence, 0, 1) ?? undefined,
+      recommend_professional_review: typeof rawFlags.recommend_professional_review === 'boolean'
+        ? rawFlags.recommend_professional_review
+        : undefined,
+    } : undefined,
+    hopelessness_or_self_harm_language: nullableBool(parsed.hopelessness_or_self_harm_language),
+    evidence_paraphrased: paraphrased,
+    evidence_explicit: paraphrased,
+    overall_confidence: overallConfidence ?? undefined,
+  };
+}
+
+/**
+ * Runtime validator for answer extraction payloads.
+ * Preserves null discipline and rejects missing/non-string answer_summary.
+ */
+export function validateAnswerAnalysis(raw: unknown): ExtractedAnswerAnalysis | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const parsed = raw as Record<string, unknown>;
+  const summary = nullableString(parsed.answer_summary, 400);
+  if (!summary) return null;
+
+  const signed = (v: unknown): -1 | 0 | 1 | null => (v === -1 || v === 0 || v === 1 ? v : null);
+  const ordinal = (v: unknown): 0 | 1 | 2 | null => (v === 0 || v === 1 || v === 2 ? v : null);
+  const paraphrased = stringList(
+    parsed.evidence_paraphrased ?? parsed.evidence_explicit ?? (parsed.evidence as { explicit?: unknown } | undefined)?.explicit,
+  );
+
+  return {
+    agency_score: nullableScore(parsed.agency_score, 0, 10),
+    locus_of_control: signed(parsed.locus_of_control),
+    action_orientation: ordinal(parsed.action_orientation),
+    action_specificity: ordinal(parsed.action_specificity),
+    ownership_score: nullableScore(parsed.ownership_score, 0, 10),
+    emotional_intensity: nullableScore(parsed.emotional_intensity, 0, 10),
+    self_talk_valence: signed(parsed.self_talk_valence),
+    resolution_status: ordinal(parsed.resolution_status),
+    coping_orientation: signed(parsed.coping_orientation),
+    engaged_with_prompt: nullableBool(parsed.engaged_with_prompt),
+    answer_summary: summary,
+    evidence_paraphrased: paraphrased,
+    evidence_explicit: paraphrased,
+  };
+}
+
+const QUESTION_EXTRACTION_SCHEMA = {
+  type: 'object',
+  properties: {
+    life_domain: { type: 'string', enum: [...QUESTION_LIFE_DOMAINS], nullable: true },
+    stated_concern: { type: 'string', nullable: true },
+    core_concern: { type: 'string', nullable: true },
+    primary_emotion: { type: 'string', enum: [...PRIMARY_EMOTIONS], nullable: true },
+    emotion_intensity: { type: 'number', nullable: true },
+    trigger_type: { type: 'string', enum: [...TRIGGER_TYPES], nullable: true },
+    trigger_description: { type: 'string', nullable: true },
+    trigger_confidence: { type: 'number', nullable: true },
+    cognitive_distortions: { type: 'array', items: { type: 'string' } },
+    agency_score: { type: 'number', nullable: true },
+    locus_of_control: { type: 'string', enum: [...LOCUS_VALUES], nullable: true },
+    action_orientation: { type: 'string', enum: [...ACTION_ORIENTATION_VALUES], nullable: true },
+    ownership_score: { type: 'number', nullable: true },
+    overall_intensity: { type: 'number', nullable: true },
+    self_talk_valence: { type: 'string', enum: [...SELF_TALK_VALUES], nullable: true },
+    resolution_status: { type: 'string', enum: [...RESOLUTION_VALUES], nullable: true },
+    coping_response: { type: 'string', enum: [...COPING_VALUES], nullable: true },
+    clinical_pattern_flags: {
+      type: 'object',
+      properties: {
+        repetitive_intrusive_thought: { type: 'boolean', nullable: true },
+        compulsive_behavior_described: { type: 'boolean', nullable: true },
+        ego_dystonic_marker: { type: 'boolean', nullable: true },
+        reassurance_seeking_pattern: { type: 'boolean', nullable: true },
+        flag_confidence: { type: 'number', nullable: true },
+        recommend_professional_review: { type: 'boolean', nullable: true },
+      },
+    },
+    hopelessness_or_self_harm_language: { type: 'boolean', nullable: true },
+    evidence_paraphrased: { type: 'array', items: { type: 'string' } },
+    overall_confidence: { type: 'number', nullable: true },
+  },
+  required: ['stated_concern', 'cognitive_distortions', 'evidence_paraphrased'],
+};
+
+const ANSWER_EXTRACTION_SCHEMA = {
+  type: 'object',
+  properties: {
+    agency_score: { type: 'number', nullable: true },
+    locus_of_control: { type: 'integer', enum: [-1, 0, 1], nullable: true },
+    action_orientation: { type: 'integer', enum: [0, 1, 2], nullable: true },
+    action_specificity: { type: 'integer', enum: [0, 1, 2], nullable: true },
+    ownership_score: { type: 'number', nullable: true },
+    emotional_intensity: { type: 'number', nullable: true },
+    self_talk_valence: { type: 'integer', enum: [-1, 0, 1], nullable: true },
+    resolution_status: { type: 'integer', enum: [0, 1, 2], nullable: true },
+    coping_orientation: { type: 'integer', enum: [-1, 0, 1], nullable: true },
+    engaged_with_prompt: { type: 'boolean', nullable: true },
+    answer_summary: { type: 'string' },
+    evidence_paraphrased: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['answer_summary', 'evidence_paraphrased'],
+};
 
 const EXTRACTION_SYSTEM_INSTRUCTION = `You are a precise clinical extraction engine for a self-inquiry app.
 Analyze the user's raw thought and extract psychological indicators strictly matching this JSON schema structure:
@@ -190,7 +294,7 @@ Analyze the user's raw thought and extract psychological indicators strictly mat
     "recommend_professional_review": false
   },
   "hopelessness_or_self_harm_language": false,
-  "evidence_explicit": ["direct paraphrases of what was actually written"],
+  "evidence_paraphrased": ["direct paraphrases of what was actually written (not verbatim quotes)"],
   "overall_confidence": 0.85
 }
 
@@ -223,7 +327,7 @@ SCHEMA
   "coping_orientation": "-1 (avoidant) | 0 (emotion-focused) | 1 (problem-focused)",
   "engaged_with_prompt": "true | false",
   "answer_summary": "one-line summary of what the person advised",
-  "evidence_explicit": ["direct paraphrase of what was actually written in the answer"]
+  "evidence_paraphrased": ["direct paraphrase of what was actually written in the answer (not verbatim quotes)"]
 }`;
 
 /**
@@ -245,11 +349,6 @@ ${answerRawText}
 
 Now extract from the answer above.`;
 
-  const score = (value: unknown): number | null =>
-    typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 10 ? value : null;
-  const signed = (value: unknown) => value === -1 || value === 0 || value === 1 ? value : null;
-  const ordinal = (value: unknown) => value === 0 || value === 1 || value === 2 ? value : null;
-
   for (const modelName of GEMINI_GENERATIVE_MODELS) {
     try {
       const response = await callGeminiWithExponentialBackoff(
@@ -259,6 +358,7 @@ Now extract from the answer above.`;
             contents: prompt,
             config: {
               responseMimeType: 'application/json',
+              responseJsonSchema: ANSWER_EXTRACTION_SCHEMA,
               temperature: 0.2,
               systemInstruction: ANSWER_EXTRACTION_SYSTEM_INSTRUCTION,
             },
@@ -269,24 +369,9 @@ Now extract from the answer above.`;
       );
 
       const text = response.text || '{}';
-      const parsed = JSON.parse(text);
-      if (parsed && typeof parsed.answer_summary === 'string' && parsed.answer_summary.trim()) {
-        return {
-          agency_score: score(parsed.agency_score),
-          locus_of_control: signed(parsed.locus_of_control),
-          action_orientation: ordinal(parsed.action_orientation),
-          action_specificity: ordinal(parsed.action_specificity),
-          ownership_score: score(parsed.ownership_score),
-          emotional_intensity: score(parsed.emotional_intensity),
-          self_talk_valence: signed(parsed.self_talk_valence),
-          resolution_status: ordinal(parsed.resolution_status),
-          coping_orientation: signed(parsed.coping_orientation),
-          engaged_with_prompt: typeof parsed.engaged_with_prompt === 'boolean' ? parsed.engaged_with_prompt : null,
-          answer_summary: parsed.answer_summary || answerRawText,
-          evidence_explicit: Array.isArray(parsed.evidence?.explicit)
-            ? parsed.evidence.explicit
-            : (Array.isArray(parsed.evidence_explicit) ? parsed.evidence_explicit : [answerRawText]),
-        };
+      const validated = validateAnswerAnalysis(JSON.parse(text));
+      if (validated) {
+        return validated;
       }
     } catch (err: unknown) {
       const status = (err instanceof Error ? err.name : 'provider-error');
@@ -312,6 +397,7 @@ export async function extractQuestionAnalysis(rawText: string, entryId?: string)
             contents: prompt,
             config: {
               responseMimeType: 'application/json',
+              responseJsonSchema: QUESTION_EXTRACTION_SCHEMA,
               temperature: 0.2,
               systemInstruction: EXTRACTION_SYSTEM_INSTRUCTION,
             },
@@ -322,22 +408,9 @@ export async function extractQuestionAnalysis(rawText: string, entryId?: string)
       );
 
       const text = response.text || '{}';
-      const parsed = JSON.parse(text);
-      if (
-        parsed &&
-        typeof parsed === 'object' &&
-        (parsed.life_domain || parsed.stated_concern || parsed.primary_emotion || parsed.agency_score !== undefined)
-      ) {
-        return {
-          input: {
-            raw_text: rawText,
-            entry_id: entryId,
-            timestamp: new Date().toISOString(),
-          },
-          ...parsed,
-          hopelessness_or_self_harm_language: typeof parsed.hopelessness_or_self_harm_language === 'boolean'
-            ? parsed.hopelessness_or_self_harm_language : null,
-        };
+      const validated = validateQuestionAnalysis(JSON.parse(text), rawText, entryId);
+      if (validated) {
+        return validated;
       }
     } catch (err: unknown) {
       const status = (err instanceof Error ? err.name : 'provider-error');
@@ -880,8 +953,17 @@ async function reflectOnThought(context: { mode: 'opening reflection' | 'chat'; 
   throw new Error('The reflection guide is temporarily unavailable');
 }
 
-export function generateInsightGapAnalysis(entries: ReflectionEvidence[], memories: ReflectionEvidence[]) {
-  return reflectOnThought({ mode: 'opening reflection', currentRitual: entries, relevantPastEntries: memories });
+export function generateInsightGapAnalysis(
+  entries: ReflectionEvidence[],
+  memories: ReflectionEvidence[],
+  historicalSummary?: HistoricalSummary,
+) {
+  return reflectOnThought({
+    mode: 'opening reflection',
+    currentRitual: entries,
+    relevantPastEntries: memories,
+    ...(historicalSummary ? { historicalSummary } : {}),
+  });
 }
 
 export function generateSocraticChatReply(
@@ -889,6 +971,7 @@ export function generateSocraticChatReply(
   entries: ReflectionEvidence[],
   memories: ReflectionEvidence[],
   previousReflection?: string,
+  historicalSummary?: HistoricalSummary,
 ) {
   return reflectOnThought({
     mode: 'chat',
@@ -896,5 +979,6 @@ export function generateSocraticChatReply(
     currentRitual: entries,
     relevantPastEntries: memories,
     earlierGuideWording: previousReflection,
+    ...(historicalSummary ? { historicalSummary } : {}),
   });
 }

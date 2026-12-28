@@ -58,7 +58,7 @@
   END $$;
 
   -- 5. Question Analysis (Extracted JSON & pgvector Embeddings)
-  -- Note: vector(768) matches Gemini text-embedding-004 dimension
+  -- Note: vector(768) matches Gemini gemini-embedding-001 (outputDimensionality: 768)
   CREATE TABLE IF NOT EXISTS public.question_analysis (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       question_id UUID NOT NULL REFERENCES public.questions(id) ON DELETE CASCADE,

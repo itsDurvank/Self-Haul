@@ -91,6 +91,9 @@ export interface ExtractedQuestionAnalysis {
     recommend_professional_review?: boolean;
   };
   hopelessness_or_self_harm_language?: boolean | null;
+  /** Paraphrased analytical evidence from extraction (not verbatim user quotes). */
+  evidence_paraphrased?: string[];
+  /** Legacy alias for backward compatibility with stored entries. */
   evidence_explicit?: string[];
   overall_confidence?: number;
 }
@@ -107,7 +110,37 @@ export interface ExtractedAnswerAnalysis {
   coping_orientation: -1 | 0 | 1 | null;
   engaged_with_prompt: boolean | null;
   answer_summary: string;
+  /** Paraphrased analytical evidence from extraction (not verbatim user quotes). */
+  evidence_paraphrased?: string[];
+  /** Legacy alias for backward compatibility with stored entries. */
   evidence_explicit: string[];
+}
+
+export interface HistoricalSummary {
+  totalEntries: number;
+  distinctSessions: number;
+  lifeDomains?: Record<string, number>;
+  recurringPatterns?: Array<{
+    signal: string;
+    count: number;
+    domains: string[];
+    crossDomain: boolean;
+  }>;
+  /** Changes observed in the user's own doubts across distinct sessions (NOT fictional advice). */
+  acrossSessionTrends?: {
+    agencyChange?: { earlierAvg: number; recentAvg: number; delta: number };
+    ownershipChange?: { earlierAvg: number; recentAvg: number; delta: number };
+    intensityChange?: { earlierAvg: number; recentAvg: number; delta: number };
+    direction: 'improving' | 'regressing' | 'stable' | 'insufficient_data';
+  };
+  /** Within-session gap between the user's doubt and advice to a fictional character (NOT proof of real-world change). */
+  withinSessionAdviceGap?: {
+    answeredEntries: number;
+    avgAgencyDelta: number | null;
+    contradictionCount: number;
+    note: 'fictional_advice_perspective_only';
+  };
+  unresolvedCount: number;
 }
 
 export interface AnswerDeltas {

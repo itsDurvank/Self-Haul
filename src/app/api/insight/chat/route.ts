@@ -1,7 +1,15 @@
 import { NextResponse } from 'next/server';
 import { apiError, authorize, checkAiQuota, isEntryText, readBody, unavailable } from '@/lib/api';
 import { directSafetyHandoff, GUIDE_HANDOFFS, isGuideHandoff } from '@/lib/analysis/guide-handoffs';
-import { isQuestionList, loadRelevantMemory, loadSessionContext, ritualHandoff, reflectionEvidence } from '@/lib/analysis/session';
+import { loadHistoricalSummary } from '@/lib/analysis/history';
+import {
+  extractBehavioralSignals,
+  isQuestionList,
+  loadRelevantMemory,
+  loadSessionContext,
+  ritualHandoff,
+  reflectionEvidence,
+} from '@/lib/analysis/session';
 import { classifyReflectionTurn, generateSocraticChatReply } from '@/lib/gemini/client';
 import type { ReflectionMessage } from '@/types/selfhaul';
 
@@ -45,14 +53,25 @@ export async function POST(req: Request) {
     const ritualSafety = context && ritualHandoff(context.entries);
     if (ritualSafety) return NextResponse.json({ reply: GUIDE_HANDOFFS[ritualSafety] });
     if (context?.pending) return apiError('This ritual is still being analyzed. Try again shortly.', 409);
-    const memories = memoryQuery
-      ? await loadRelevantMemory(supabase, userId, questionIds, [memoryQuery], { source: 'chat' })
-      : [];
+    const behavioralSignals = context?.entries.length
+      ? [extractBehavioralSignals(context.entries[context.entries.length - 1])]
+      : undefined;
+    const [memories, historicalSummary] = await Promise.all([
+      memoryQuery
+        ? loadRelevantMemory(supabase, userId, questionIds, [memoryQuery], {
+          source: 'chat',
+          timeoutMs: 2_500,
+          ...(behavioralSignals ? { behavioralSignals } : {}),
+        })
+        : Promise.resolve([]),
+      scope === 'ritual' ? loadHistoricalSummary(supabase, userId, questionIds) : Promise.resolve(undefined),
+    ]);
     const reply = await generateSocraticChatReply(
       scope === 'new_reflection' ? messages.slice(-1) : messages,
       context ? reflectionEvidence(context.entries) : [],
       memories,
       scope === 'ritual' && typeof initialInsight === 'string' ? initialInsight : undefined,
+      historicalSummary,
     );
     return NextResponse.json({ reply });
   } catch (err) {

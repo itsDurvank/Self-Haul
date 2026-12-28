@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { apiError, authorize, checkAiQuota, readBody, unavailable } from '@/lib/api';
 import { GUIDE_HANDOFFS } from '@/lib/analysis/guide-handoffs';
+import { loadHistoricalSummary } from '@/lib/analysis/history';
 import {
   extractBehavioralSignals,
   isQuestionList,
@@ -45,15 +46,16 @@ export async function POST(req: Request) {
         .join(' ');
     });
     const behavioralSignals = recentIds.map((id) => extractBehavioralSignals(entriesById.get(id)));
-    const [deletionRevision, memories] = await Promise.all([
+    const [deletionRevision, memories, historicalSummary] = await Promise.all([
       loadMemoryRevision(supabase, userId),
       loadRelevantMemory(supabase, userId, questionIds, concerns, {
         source: 'insight',
         timeoutMs: 2_500,
         behavioralSignals,
       }),
+      loadHistoricalSummary(supabase, userId, questionIds),
     ]);
-    const rawInsight = await generateInsightGapAnalysis(reflectionEvidence(relevant), memories);
+    const rawInsight = await generateInsightGapAnalysis(reflectionEvidence(relevant), memories, historicalSummary);
     const hasWrittenAnswer = relevant.some((entry) => Boolean(entry.user_response_answer?.trim()));
     const insightText = hasWrittenAnswer
       ? rawInsight

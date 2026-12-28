@@ -57,7 +57,11 @@ async function testChat(scope, messages, memoryQuery = '') {
       unavailable: () => Response.json({ error: 'Unavailable' }, { status: 503 }),
     },
     '@/lib/analysis/guide-handoffs': guideHandoffs,
+    '@/lib/analysis/history': {
+      loadHistoricalSummary: async () => undefined,
+    },
     '@/lib/analysis/session': {
+      extractBehavioralSignals: () => undefined,
       isQuestionList: (ids) => Array.isArray(ids) && ids.length === 1,
       loadSessionContext: async () => ({ entries: [], pending: false }),
       ritualHandoff: () => undefined,
