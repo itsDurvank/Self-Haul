@@ -473,11 +473,11 @@ Outline: Someone looking for their first job worries they have too little to put
 Doubt: I have a job and want to move into a different field, but my pay helps my family.
 Outline: Someone already working wants to try a different kind of work and relies on their current income to help their family.`;
 
-const REFLECTION_SCENE_INSTRUCTION = `Rewrite the emotional dilemma in the outline as a short, relatable analogy about a fictional character in a COMPLETELY DIFFERENT everyday field or hobby (such as cooking, drawing, dance, football, music, woodworking, running, photography, teaching, or gardening).
+const REFLECTION_SCENE_INSTRUCTION = `Rewrite the emotional dilemma in the outline as a short, relatable analogy about a fictional character in a COMPLETELY DIFFERENT everyday world, craft, sport, job, or hobby — choose freely and creatively so no two stories feel alike.
 
 Rules:
 - Use the provided fictional first name (never start with "Someone").
-- Pick a DIFFERENT domain from the original — NEVER default to laptops, blank screens, blinking cursors, resumes, portfolios, emails, or corporate offices unless there is literally no other way.
+- Pick a DIFFERENT domain from the original — never default to laptops, blank screens, blinking cursors, resumes, portfolios, emails, or corporate offices, and avoid repeating common defaults like gardening.
 - Map EVERY key emotional beat 1-to-1 into the new world: the head start or shortcut, the missed timeline, the regret/guilt, the avoidance habit (napping, scrolling, putting it off), and the feeling of peers pulling ahead. Keep the exact same emotional strength — don't soften or dramatize it.
 - Write in plain, simple, warm sentences a friend would say out loud (35 to 60 words).
 - End with ONE short, natural question inviting the reader to advise the character (vary the question, e.g., "What would you tell them?", "What would you say to him?", "How would you help her see this?", "What should they do this week?").
@@ -566,7 +566,7 @@ export async function rephraseDoubtToThirdPerson(rawText: string): Promise<strin
           model: modelName,
           contents: JSON.stringify(outline),
           config: {
-            temperature: 0.65,
+            temperature: 0.85,
             systemInstruction: `${REFLECTION_SCENE_INSTRUCTION}\n\nFor this scene, use the fictional first name "${characterName}" for the main character.`,
             abortSignal: AbortSignal.timeout(15_000),
             httpOptions: { retryOptions: { attempts: 1 } },
