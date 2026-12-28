@@ -43,13 +43,9 @@ export async function POST(req: Request) {
 
     const { scope, memoryQuery } = await classifyReflectionTurn(messages);
     if (isGuideHandoff(scope)) return NextResponse.json({ reply: GUIDE_HANDOFFS[scope] });
-    if (scope === 'decision') {
-      return NextResponse.json({
-        reply: 'Try writing the choice in one sentence, then write the thought or feeling that keeps coming back. Seeing them separately may help you notice which part keeps pulling you into the same loop.',
-      });
-    }
-
-    const context = scope === 'ritual' ? await loadSessionContext(supabase, userId, questionIds) : undefined;
+    const context = scope === 'ritual' || scope === 'decision'
+      ? await loadSessionContext(supabase, userId, questionIds)
+      : undefined;
     const ritualSafety = context && ritualHandoff(context.entries);
     if (ritualSafety) return NextResponse.json({ reply: GUIDE_HANDOFFS[ritualSafety] });
     if (context?.pending) return apiError('This ritual is still being analyzed. Try again shortly.', 409);
@@ -57,7 +53,7 @@ export async function POST(req: Request) {
       ? [extractBehavioralSignals(context.entries[context.entries.length - 1])]
       : undefined;
     const [memories, historicalSummary] = await Promise.all([
-      memoryQuery
+      memoryQuery && scope !== 'decision'
         ? loadRelevantMemory(supabase, userId, questionIds, [memoryQuery], {
           source: 'chat',
           timeoutMs: 2_500,
@@ -70,7 +66,7 @@ export async function POST(req: Request) {
       scope === 'new_reflection' ? messages.slice(-1) : messages,
       context ? reflectionEvidence(context.entries) : [],
       memories,
-      scope === 'ritual' && typeof initialInsight === 'string' ? initialInsight : undefined,
+      (scope === 'ritual' || scope === 'decision') && typeof initialInsight === 'string' ? initialInsight : undefined,
       historicalSummary,
     );
     return NextResponse.json({ reply });

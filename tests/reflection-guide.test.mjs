@@ -91,10 +91,20 @@ async function testChat(scope, messages, memoryQuery = '') {
   return { ...await response.json(), calls: JSON.parse(JSON.stringify(calls)) };
 }
 
-test('practical decisions and unrelated queries receive a reflection redirect without memory or reply generation', async () => {
-  const decision = await testChat('decision', [userMessage('I’m worried about money. Should I pay my EMI today?')], 'EMI');
-  assert.match(decision.reply, /thought or feeling/i);
-  assert.deepEqual(decision.calls, [{ operation: 'classify' }]);
+test('decision turns get contextual guidance without memory lookup, and unrelated queries receive a reflection redirect', async () => {
+  const decisionMessages = [userMessage('I’m worried about money. Should I pay my EMI today?')];
+  const decision = await testChat('decision', decisionMessages, 'EMI');
+  assert.equal(decision.reply, 'What thought keeps repeating?');
+  assert.deepEqual(decision.calls, [
+    { operation: 'classify' },
+    {
+      operation: 'reply',
+      conversation: decisionMessages,
+      ritual: oldRitual,
+      memories: [],
+      initial: 'You were reflecting on a job application.',
+    },
+  ]);
 
   const unrelated = await testChat('unrelated', [userMessage('How long should basmati rice cook?')], 'rice');
   assert.match(unrelated.reply, /separate question/i);
