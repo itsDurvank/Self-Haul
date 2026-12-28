@@ -819,14 +819,14 @@ const OPENING_REFLECTION_INSTRUCTION = `Mode: opening reflection.
 - When dated past entries ("relevantPastEntries") reveal a real recurring pattern or real growth, connect them plainly. Distinguish across-session change in their own doubts from within-session fictional advice deltas.
 - Grief, genuine harm, or legitimate injustice: respond with warmth and steadiness; don't force dysfunction. Healthy thinking: recognize it plainly and warmly; don't invent problems.
 - Close with 1–2 simple, helpful steps that fit the moment — grounding (taking a few slow breaths, writing the worry or options down), separating facts from fear, or one concrete action inside their control.
-- Word-count guide (flexible, never cut accuracy or warmth): ~70–120 words ordinarily; ~120–170 for multiple patterns or history; ~60–100 for healthy thinking.`;
+- Word-count guide (flexible, never cut accuracy or warmth): ~120–240 words ordinarily; ~150–350 words if needed for multiple patterns or history; ~60–150 words for healthy thinking.`;
 
 const CHAT_REPLY_INSTRUCTION = `Mode: follow-up chat.
 - Talk like a real, ongoing back-and-forth conversation — respond directly to what the user JUST said, not the original ritual.
 - Do NOT repeat points already made in the opening insight or earlier replies (don't re-name the same pattern, re-quote their fictional-character advice, or repeat the same "start with ten minutes" prompt once it's been said). Move the conversation forward.
 - When the user feels stuck ("I want to start, I just can't"), stay with THAT moment: get curious about what feels heaviest right now, offer one simple calming/practical step if it helps, and bring back history or patterns only if genuinely new or needed.
 - If they ask a practical or decision question, help them weigh options, trade-offs, and safe next steps plainly — don't psychoanalyze every turn.
-- Keep replies conversational and tight (~40–80 words unless a nuanced question genuinely needs more), using everyday English and contractions.`;
+- Keep replies conversational and natural (~40–120 words unless a nuanced question genuinely needs more), using everyday English and contractions.`;
 
 async function runReflectionRequest<T>(
   systemInstruction: string,
@@ -928,7 +928,7 @@ function sanitizeUnverifiedQuotes(reply: string, context: Record<string, unknown
 
 async function reflectOnThought(context: { mode: 'opening reflection' | 'chat'; [key: string]: unknown }) {
   const ai = getAi();
-  const limit = context.mode === 'opening reflection' ? 2400 : 1500;
+  const limit = context.mode === 'opening reflection' ? 2800 : 1500;
   for (const model of GEMINI_GENERATIVE_MODELS) {
     try {
       const response = await ai.models.generateContent({
