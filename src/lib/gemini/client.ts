@@ -807,10 +807,7 @@ function normalizeForQuoteMatch(text: string) {
   return text.toLowerCase().replace(/[‘’“”"'`.,!?;:()\[\]{}—–-]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-function softCheckQuotedEvidence(reply: string, context: Record<string, unknown>) {
-  // Anchor on word/whitespace/punctuation boundaries so we never match prose between two separate quotes.
-  const quotes = [...reply.matchAll(/(?:^|[\s([—–-])["“]([^"”\n]{12,180})["”](?=$|[\s.,!?;:)\]'—–-])/g)].map((match) => match[1].trim());
-  if (!quotes.length) return;
+function sanitizeUnverifiedQuotes(reply: string, context: Record<string, unknown>) {
   const sources: string[] = [];
   for (const key of ['currentRitual', 'relevantPastEntries'] as const) {
     const list = context[key];
@@ -831,13 +828,23 @@ function softCheckQuotedEvidence(reply: string, context: Record<string, unknown>
     }
   }
   const corpus = normalizeForQuoteMatch(sources.join(' '));
-  const unmatched = quotes.filter((quote) => {
-    const words = normalizeForQuoteMatch(quote);
-    return words.split(' ').length >= 4 && !corpus.includes(words);
-  });
-  if (unmatched.length) {
-    console.warn('Self-Haul insight contained unverified quote count:', unmatched.length);
+  let unverified = 0;
+  // Anchor on boundaries so we never match prose between two separate quotes; strip quotes from unverified paraphrases.
+  const sanitized = reply.replace(
+    /(^|[\s([—–-])["“]([^"”\n]{12,180})["”](?=$|[\s.,!?;:)\]'—–-])/g,
+    (full, prefix: string, quote: string) => {
+      const words = normalizeForQuoteMatch(quote);
+      if (words.split(' ').length >= 4 && !corpus.includes(words)) {
+        unverified++;
+        return `${prefix}${quote}`;
+      }
+      return full;
+    },
+  );
+  if (unverified) {
+    console.warn('Self-Haul insight sanitized unverified quote count:', unverified);
   }
+  return sanitized;
 }
 
 async function reflectOnThought(context: { mode: 'opening reflection' | 'chat'; [key: string]: unknown }) {
@@ -858,8 +865,7 @@ async function reflectOnThought(context: { mode: 'opening reflection' | 'chat'; 
       });
       const reply = response.text?.trim();
       if (reply && reply.length <= limit && !containsWebsite(reply)) {
-        softCheckQuotedEvidence(reply, context);
-        return reply;
+        return sanitizeUnverifiedQuotes(reply, context);
       }
     } catch (error) {
       const code = error && typeof error === 'object'
