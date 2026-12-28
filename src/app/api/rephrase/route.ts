@@ -20,19 +20,8 @@ export async function POST(req: Request) {
     if (handoff) return NextResponse.json({ handoff });
     if (question.rephrased_text) return NextResponse.json({ rephrasedText: question.rephrased_text });
 
-    // Reuse a previously rephrased identical doubt for this user so re-testing is instant.
-    const { data: pastMatch } = await auth.supabase
-      .from('questions')
-      .select('rephrased_text')
-      .eq('user_id', auth.userId)
-      .eq('raw_text', question.raw_text)
-      .not('rephrased_text', 'is', null)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    let rephrasedText = pastMatch?.rephrased_text ?? question.raw_text;
-    if (!pastMatch?.rephrased_text && !isInvalidDoubtOrNonInquiry(question.raw_text)) {
+    let rephrasedText = question.raw_text;
+    if (!isInvalidDoubtOrNonInquiry(question.raw_text)) {
       const quotaError = await checkAiQuota(auth.supabase);
       if (quotaError) return quotaError;
       const [{ scope }, generated] = await Promise.all([
