@@ -555,6 +555,7 @@ export async function rephraseDoubtToThirdPerson(
   let fallbackOutline: string | undefined;
   let scene: string | undefined;
   let unreviewedScene: string | undefined;
+  let lastIssues: string[] = [];
   let rejectedScenes = 0;
   for (const modelName of GEMINI_INTERACTIVE_MODELS) {
     try {
@@ -610,12 +611,15 @@ export async function rephraseDoubtToThirdPerson(
         const jobDirection = options.jobHint?.trim()
           ? `\nSet this character's job in a field like: ${options.jobHint.trim()}.`
           : '';
+        const fixNotes = lastIssues.length
+          ? `\nFix these issues from your previous draft: ${lastIssues.join('; ')}.`
+          : '';
         const response = await ai.models.generateContent({
           model: modelName,
           contents: JSON.stringify(outline),
           config: {
             temperature: 0.85,
-            systemInstruction: `${REFLECTION_SCENE_INSTRUCTION}\n\nFor this scene, use the fictional first name "${characterName}" for the main character.${jobDirection}${avoidSettings}`,
+            systemInstruction: `${REFLECTION_SCENE_INSTRUCTION}\n\nFor this scene, use the fictional first name "${characterName}" for the main character.${jobDirection}${avoidSettings}${fixNotes}`,
             abortSignal: AbortSignal.timeout(15_000),
             httpOptions: { retryOptions: { attempts: 1 } },
           },
@@ -647,6 +651,7 @@ export async function rephraseDoubtToThirdPerson(
       if (!issues.length) return { text: scene, isFallback: false };
       // Actively rejected by reviewer — never show this rejected scene to the user.
       unreviewedScene = undefined;
+      lastIssues = issues.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())).slice(0, 5);
       rejectedScenes++;
       if (rejectedScenes >= 2) break;
       outline = undefined;
