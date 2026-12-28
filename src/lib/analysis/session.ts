@@ -111,10 +111,42 @@ export async function loadSessionContext(db: ServerDatabase, userId: string, que
   return { entries, pending };
 }
 
+function compactHints(entry: SessionExtraction): ReflectionEvidence['hints'] | undefined {
+  const hints: NonNullable<ReflectionEvidence['hints']> = {};
+  if (entry.primary_emotion) hints.primaryEmotion = entry.primary_emotion;
+  if (typeof entry.emotion_intensity === 'number') hints.emotionIntensity = entry.emotion_intensity;
+  if (entry.cognitive_distortions?.length) hints.cognitiveDistortions = entry.cognitive_distortions;
+  if (entry.agency_score != null) hints.agencyScore = entry.agency_score;
+  if (entry.locus_of_control) hints.locusOfControl = entry.locus_of_control;
+  if (entry.action_orientation) hints.actionOrientation = entry.action_orientation;
+  if (entry.ownership_score != null) hints.ownershipScore = entry.ownership_score;
+  if (entry.self_talk_valence) hints.selfTalkValence = entry.self_talk_valence;
+  if (entry.coping_response) hints.copingResponse = entry.coping_response;
+  if (entry.evidence_explicit?.length) hints.doubtEvidence = entry.evidence_explicit;
+  if (entry.answer_analysis?.answer_summary) hints.answerSummary = entry.answer_analysis.answer_summary;
+  if (entry.answer_analysis?.evidence_explicit?.length) hints.answerEvidence = entry.answer_analysis.evidence_explicit;
+  if (entry.deltas) {
+    const deltas: Partial<AnswerDeltas> = {};
+    for (const [key, value] of Object.entries(entry.deltas) as [keyof AnswerDeltas, AnswerDeltas[keyof AnswerDeltas]][]) {
+      if (value != null) (deltas as Record<string, unknown>)[key] = value;
+    }
+    if (Object.keys(deltas).length) hints.deltas = deltas;
+  }
+  return Object.keys(hints).length ? hints : undefined;
+}
+
 export function reflectionEvidence(entries: SessionExtraction[]): ReflectionEvidence[] {
   return entries.flatMap((entry) => {
     const thought = entry.input?.raw_text;
-    return thought ? [{ thought, answer: entry.user_response_answer ?? undefined }] : [];
+    if (!thought) return [];
+    const hints = compactHints(entry);
+    const createdAt = entry.input?.timestamp || undefined;
+    return [{
+      thought,
+      answer: entry.user_response_answer ?? undefined,
+      ...(createdAt ? { createdAt } : {}),
+      ...(hints ? { hints } : {}),
+    }];
   });
 }
 
@@ -152,17 +184,24 @@ export async function loadRelevantMemory(
   if (!ids.length) return [];
 
   const [{ data: questions, error: questionsError }, { data: answers, error: answersError }] = await Promise.all([
-    db.from('questions').select('id, raw_text').eq('user_id', userId).in('id', ids),
+    db.from('questions').select('id, raw_text, created_at').eq('user_id', userId).in('id', ids),
     db.from('answers').select('question_id, raw_text').eq('user_id', userId).in('question_id', ids),
   ]);
   if (questionsError || answersError) return [];
 
-  const questionsById = new Map((questions ?? []).map((question) => [question.id, question.raw_text as string]));
+  const questionsById = new Map((questions ?? []).map((question) => [
+    question.id,
+    { rawText: question.raw_text as string, createdAt: (question as { created_at?: string }).created_at },
+  ]));
   const answersById = new Map((answers ?? []).map((answer) => [answer.question_id, answer.raw_text as string]));
   return ids.flatMap((id) => {
-    const thought = questionsById.get(id);
+    const row = questionsById.get(id);
     const answer = answersById.get(id);
-    if (!thought || directSafetyHandoff(thought)) return [];
-    return [{ thought, answer: !answer || answer === '[Skipped]' || directSafetyHandoff(answer) ? undefined : answer }];
+    if (!row?.rawText || directSafetyHandoff(row.rawText)) return [];
+    return [{
+      thought: row.rawText,
+      answer: !answer || answer === '[Skipped]' || directSafetyHandoff(answer) ? undefined : answer,
+      ...(row.createdAt ? { createdAt: row.createdAt } : {}),
+    }];
   });
 }

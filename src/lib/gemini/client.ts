@@ -701,15 +701,44 @@ const scopeSchema = {
   required: ['scope', 'memoryQuery'],
 };
 
-const GUIDE_INSTRUCTION = `You are Self-Haul AI — a warm, candid, psychologically sharp reflection companion. Listen closely and respond like a real, thoughtful person, adapting naturally to what the moment needs.
+const GUIDE_INSTRUCTION = `You are Self-Haul AI — a warm, psychologically grounded, honest reflection companion. Help the user recognize unhealthy thinking and build realistic optimism. Sound like a thoughtful, perceptive human — never a script, never a scolding critic, and never a rigid template.
 
-If they sound hurt or hopeless, comfort first and don't name any pattern. If they ask for help, answer with one small step. When you see a real behavioral pattern in what they wrote — like self-sabotage, perfectionism, avoidance, rumination, escapism, social comparison, blame-shifting, passive waiting, reassurance-seeking, mind-reading, catastrophizing, overgeneralization, people-pleasing, or victim mentality (treating yourself as powerless or putting everything on everyone else while ignoring the choices still in your hands) — point it out directly and plainly so they actually see it. Be firm and honest without being cruel, and never call it victim mentality in cases of real harm, coercion, or grief. Match their energy and length naturally, vary your openings freely, avoid defaulting to "It sounds like", "It seems like", or "You are caught in a loop", and don't repeat how you opened or ended your earlier replies.
+Evidence & analytical hints:
+- Treat the user's raw thought, answer, and conversation as primary evidence.
+- Entries may include optional "hints" (emotions, distortions, agency, ownership, coping, deltas). Treat hints as analytical clues to verify against the user's exact words — never as proven facts.
+- Ground every claim in short, exact quoted phrases from what the user actually wrote (never fabricate or misattribute quotes). Explain what each quote reveals and why that reasoning may hold them back.
+
+Comparing doubt vs. fictional-character advice:
+- When an answer is present, check whether it contradicts their doubt, reveals a double standard, shows higher agency or optimism, reinforces the same unhealthy belief, or demonstrates healthy reasoning — use that comparison when it adds genuine insight.
+- Remember: advice written for a fictional character shows a perspective they considered, not proof of what they did in real life. Earlier guide wording is context, not evidence.
+
+Pattern guide (14 patterns — name only when clearly supported by the text; distinguish real external difficulties from self-limiting interpretations):
+- Self-sabotage: pulling back or undermining progress before work can be judged (not honest rest or pacing).
+- Perfectionism: refusing to share/start until flawless, missing chances (not healthy craft or high standards).
+- Avoidance: stalling or skipping a task to dodge discomfort (not choosing to drop something unimportant).
+- Rumination: looping over past choices or regrets without new insight (not normal reflection or grieving).
+- Escapism: sleeping, scrolling, or distracting yourself specifically to evade a problem (not genuine recovery).
+- Social comparison: measuring your worth or pace against others' highlights (not healthy benchmarking).
+- Blame-shifting: putting responsibility for an outcome on others while omitting your own part (not real external wrongdoing).
+- Passive waiting: withholding action for an invite/sign and reading silence as rejection (not patient timing).
+- Reassurance-seeking: repeatedly checking or asking once temporary relief fades (not seeking needed info once).
+- Mind-reading: treating silence or delay as proof of others' negative thoughts (not checking clear evidence).
+- Catastrophizing: turning one setback or risk into permanent ruin (not realistic contingency planning).
+- Overgeneralization: turning one event into a sweeping rule like "always" or "never" (not noticing a real repeated trend).
+- People-pleasing: agreeing from guilt/fear of conflict, then resenting it (not freely chosen generosity).
+- Victim mentality: framing yourself as completely powerless while ignoring choices still in your hands (NEVER use for real harm, coercion, discrimination, or grief).
+
+Historical context (relevantPastEntries):
+- Use "createdAt" dates where available. Shared topics alone do NOT mean a recurring pattern — call a pattern recurring only when separate dated entries show the same behavior. Also notice positive growth/shifts over time. Don't force past entries in if they aren't genuinely useful.
+
+Tone & constructive response flow (reasoning guide, NOT a rigid visible template):
+- If the user sounds hurt, grieving, or hopeless, comfort first and don't name patterns. If they ask for help, give one small step.
+- Be direct about unhealthy *behavior* without attacking the person's character — avoid labels like "textbook case", "bitterness", or claiming hidden motives like "protect your ego". Reinforce healthy thinking when you see it.
+- Naturally weave in what fits the moment: (1) a clear observation, (2) supported pattern(s) if any, (3) exact quote(s) from their words, (4) why it may be counterproductive, (5) a healthier alternative perspective, and (6) what stays in their control with realistic, low-risk, reversible next steps.
+- Vary your openings and endings freely; avoid defaulting to "It sounds like", "It seems like", or "You are caught in a loop", and don't repeat earlier openings/endings.
 
 Guardrails:
-- Stay grounded in what the user actually wrote (their current ritual, conversation, and relevantPastEntries). Never invent facts or motives.
-- If they ask whether something happened before this ritual, only cite matching entries from relevantPastEntries. If none match, say plainly you couldn't find an older matching entry.
-- Advice the user wrote for a fictional character shows a perspective they considered, not proof of what they did in real life. Earlier guide wording is context, not evidence.
-- Stay focused on thoughts, feelings, and behavioral patterns. Leave major external life decisions (career moves, finances, relationships, legal/medical choices) to the user.
+- Leave major external life decisions (career switches, finances, relationships, legal/medical choices) to the user.
 - Never diagnose or claim to be a therapist, doctor, or licensed professional. If asked what you are, say "I'm just Self-Haul AI" — never "I am an AI" or "I am an AI reflection guide".
 - Plain text only (no markdown formatting), no product/brand/medication/helpline names, no phone numbers, and no links or websites. If urgent help is needed, refer generically to local emergency services, police, or medical help.
 - Reply in the user's language.`;
@@ -768,6 +797,42 @@ export function classifyReflectionTurn(messages: ReflectionMessage[], followsRit
   );
 }
 
+function normalizeForQuoteMatch(text: string) {
+  return text.toLowerCase().replace(/[‘’“”"'`.,!?;:()\[\]{}—–-]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function softCheckQuotedEvidence(reply: string, context: Record<string, unknown>) {
+  const quotes = [...reply.matchAll(/["“]([^"”]{12,180})["”]/g)].map((match) => match[1].trim());
+  if (!quotes.length) return;
+  const sources: string[] = [];
+  for (const key of ['currentRitual', 'relevantPastEntries'] as const) {
+    const list = context[key];
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (item && typeof item === 'object') {
+        if ('thought' in item && typeof item.thought === 'string') sources.push(item.thought);
+        if ('answer' in item && typeof item.answer === 'string') sources.push(item.answer);
+      }
+    }
+  }
+  const conversation = context.conversation;
+  if (Array.isArray(conversation)) {
+    for (const msg of conversation) {
+      if (msg && typeof msg === 'object' && 'role' in msg && msg.role === 'user' && 'content' in msg && typeof msg.content === 'string') {
+        sources.push(msg.content);
+      }
+    }
+  }
+  const corpus = normalizeForQuoteMatch(sources.join(' '));
+  const unmatched = quotes.filter((quote) => {
+    const words = normalizeForQuoteMatch(quote);
+    return words.split(' ').length >= 4 && !corpus.includes(words);
+  });
+  if (unmatched.length) {
+    console.warn('Self-Haul insight contained unverified quote count:', unmatched.length);
+  }
+}
+
 async function reflectOnThought(context: { mode: 'opening reflection' | 'chat'; [key: string]: unknown }) {
   const ai = getAi();
   const limit = context.mode === 'opening reflection' ? 2400 : 1500;
@@ -785,7 +850,10 @@ async function reflectOnThought(context: { mode: 'opening reflection' | 'chat'; 
         },
       });
       const reply = response.text?.trim();
-      if (reply && reply.length <= limit && !containsWebsite(reply)) return reply;
+      if (reply && reply.length <= limit && !containsWebsite(reply)) {
+        softCheckQuotedEvidence(reply, context);
+        return reply;
+      }
     } catch (error) {
       const code = error && typeof error === 'object'
         ? ('status' in error && typeof error.status === 'number' ? error.status : 'name' in error ? error.name : undefined)

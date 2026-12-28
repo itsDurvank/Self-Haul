@@ -10,6 +10,22 @@ export interface ReflectionMessage {
 export interface ReflectionEvidence {
   thought: string;
   answer?: string;
+  createdAt?: string;
+  hints?: {
+    primaryEmotion?: string;
+    emotionIntensity?: number;
+    cognitiveDistortions?: string[];
+    agencyScore?: number | null;
+    locusOfControl?: 'internal' | 'mixed' | 'external' | null;
+    actionOrientation?: 'action-taken' | 'intention-stated' | 'rumination-only' | null;
+    ownershipScore?: number | null;
+    selfTalkValence?: 'compassionate' | 'neutral' | 'critical' | null;
+    copingResponse?: 'problem-focused' | 'emotion-focused' | 'avoidant' | null;
+    doubtEvidence?: string[];
+    answerSummary?: string;
+    answerEvidence?: string[];
+    deltas?: Partial<AnswerDeltas>;
+  };
 }
 
 export interface UserSession {
