@@ -774,6 +774,7 @@ async function reflectOnThought(context: { mode: 'opening reflection' | 'chat'; 
         config: {
           systemInstruction: GUIDE_INSTRUCTION,
           temperature: 0.75,
+          thinkingConfig: { thinkingBudget: 128 },
           abortSignal: AbortSignal.timeout(15_000),
           httpOptions: { retryOptions: { attempts: 1 } },
         },
