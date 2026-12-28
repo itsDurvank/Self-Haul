@@ -258,7 +258,18 @@ export function useSelfHaul() {
       rephraseActive.current++;
       try {
         if (activeAccount.current !== userId) return;
-        const result = await post('/api/rephrase', { userId, questionId: question.id, characterName, jobHint });
+        let result;
+        try {
+          result = await post('/api/rephrase', { userId, questionId: question.id, characterName, jobHint });
+        } catch (firstErr) {
+          if (activeAccount.current !== userId) return;
+          if (firstErr instanceof RequestError && (firstErr.status === 401 || firstErr.status === 403 || firstErr.status === 404)) {
+            throw firstErr;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          if (activeAccount.current !== userId) return;
+          result = await post('/api/rephrase', { userId, questionId: question.id, characterName, jobHint });
+        }
         const handoff = isGuideHandoff(result.handoff) ? result.handoff : undefined;
         if (!handoff && (typeof result.rephrasedText !== 'string' || !result.rephrasedText.trim())) {
           throw new Error('The scenario could not be loaded.');
