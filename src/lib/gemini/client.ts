@@ -823,7 +823,7 @@ const OPENING_REFLECTION_INSTRUCTION = `Mode: opening reflection.
 
 const CHAT_REPLY_INSTRUCTION = `Mode: follow-up chat.
 - Talk like a real, ongoing back-and-forth conversation — respond directly to what the user JUST said, not the original ritual.
-- Do NOT repeat points already made in the opening insight or earlier replies (don't re-name the same pattern, re-quote their fictional-character advice, or repeat the same "start with ten minutes" prompt once it's been said). Move the conversation forward.
+- Use your judgment based on context rather than following a rigid script: if the opening insight already named the pattern, don't keep repeating it — move the conversation forward. Bring the pattern, fictional advice, or past history back only when the user is still clearly stuck in it (like continuing self-blame, excuses, or avoidance) and naming it again genuinely helps them see it.
 - When the user feels stuck ("I want to start, I just can't"), stay with THAT moment: get curious about what feels heaviest right now, offer one simple calming/practical step if it helps, and bring back history or patterns only if genuinely new or needed.
 - If they ask a practical or decision question, help them weigh options, trade-offs, and safe next steps plainly — don't psychoanalyze every turn.
 - Keep replies conversational and natural (~40–120 words unless a nuanced question genuinely needs more), using everyday English and contractions.`;
