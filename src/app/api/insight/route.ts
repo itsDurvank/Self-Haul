@@ -38,7 +38,11 @@ export async function POST(req: Request) {
         new Promise<[]>((resolve) => setTimeout(() => resolve([]), 2_500)),
       ]),
     ]);
-    const insightText = await generateInsightGapAnalysis(reflectionEvidence(relevant), memories);
+    const rawInsight = await generateInsightGapAnalysis(reflectionEvidence(relevant), memories);
+    const hasWrittenAnswer = relevant.some((entry) => Boolean(entry.user_response_answer?.trim()));
+    const insightText = hasWrittenAnswer
+      ? rawInsight
+      : `You didn't answer the scenario questions this time, so I don't have your own advice to compare against yet — here's what stood out in your doubt:\n\n${rawInsight}`;
 
     const { error } = await supabase.rpc('save_ritual_memory', {
       p_question_ids: questionIds, p_life_domain: null, p_summary: insightText, p_revision: deletionRevision,
