@@ -7,10 +7,10 @@ export function getAi() {
 }
 
 export const GEMINI_GENERATIVE_MODELS = [
-  'gemini-3.5-flash',
   'gemini-3.1-flash-lite',
-  'gemini-3.5-flash-lite',
   'gemini-flash-lite-latest',
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
 ];
 
 const GEMINI_INTERACTIVE_MODELS = [
