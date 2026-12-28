@@ -141,11 +141,30 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
           >
             {handoff ? (
               <p className="px-4 text-lg leading-relaxed" role="alert">{GUIDE_HANDOFFS[handoff]}</p>
-            ) : scenario ? (
-              <h2 className="text-2xl sm:text-3xl font-serif font-light text-zinc-100 leading-relaxed px-2 sm:px-6 drop-shadow-[0_0_20px_rgba(255,255,255,0.2)]">
-                &ldquo;{scenario}&rdquo;
-              </h2>
-            ) : currentQuestion.rephraseFailed ? (
+            ) : scenario ? (() => {
+              const trimmed = scenario.trim();
+              const match = trimmed.match(/^([\s\S]+[.!])\s+([^.!?]+\?)$/);
+              const story = match ? match[1].trim() : trimmed;
+              const closingQuestion = match ? match[2].trim() : '';
+              const wordCount = trimmed.split(/\s+/).length;
+              const storyClass = wordCount <= 35
+                ? 'max-w-2xl text-2xl sm:text-4xl leading-snug'
+                : wordCount <= 65
+                  ? 'max-w-3xl text-xl sm:text-3xl leading-relaxed'
+                  : 'max-w-4xl text-lg sm:text-2xl leading-relaxed';
+              return (
+                <div className={`mx-auto flex flex-col items-center space-y-4 px-2 sm:px-6 ${storyClass}`}>
+                  <h2 className="font-serif font-light text-zinc-100 [text-wrap:balance] drop-shadow-[0_0_20px_rgba(255,255,255,0.2)]">
+                    &ldquo;{story}&rdquo;
+                  </h2>
+                  {closingQuestion && (
+                    <p className="font-serif italic text-base sm:text-xl text-cyan-100/90 [text-wrap:balance]">
+                      {closingQuestion}
+                    </p>
+                  )}
+                </div>
+              );
+            })() : currentQuestion.rephraseFailed ? (
               <div className="space-y-3 py-2 text-sm">
                 <p role="alert" className="text-zinc-300">The scenario couldn’t load.</p>
                 <button
