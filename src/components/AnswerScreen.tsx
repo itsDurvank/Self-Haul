@@ -62,12 +62,12 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
   if (!currentQuestion) return null;
 
   return (
-    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-between p-6 sm:p-12 bg-[#030306] text-zinc-100 overflow-hidden select-none">
+    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-between p-5 sm:px-10 sm:py-8 bg-[#030306] text-zinc-100 overflow-hidden select-none">
       {/* Background ambient lighting */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-zinc-800/10 rounded-full blur-[200px] pointer-events-none z-0" />
 
       {/* Top Bar Progress */}
-      <div className="w-full max-w-2xl flex items-center justify-between z-10">
+      <div className="w-full max-w-5xl flex items-center justify-between z-10">
         <div className="flex items-center gap-2 text-xs font-mono font-semibold tracking-widest text-zinc-300 uppercase">
           <Sparkles className="w-3.5 h-3.5 text-zinc-300" />
           <span>{handoff ? 'SELF-HAUL' : 'WHAT WOULD YOU TELL THEM?'}</span>
@@ -109,10 +109,10 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
       </div>
 
       {/* Center Question & Textarea Area */}
-      <div className="w-full max-w-2xl my-auto z-10 space-y-6 flex flex-col items-center">
+      <div className="w-full max-w-5xl my-auto z-10 space-y-5 flex flex-col items-center">
         {/* Animated AI Orb Video Container */}
         <div
-          className="relative w-48 h-48 sm:w-60 sm:h-60 flex items-center justify-center pointer-events-none select-none my-2 overflow-hidden"
+          className="relative w-36 h-36 sm:w-44 sm:h-44 flex items-center justify-center pointer-events-none select-none overflow-hidden"
           style={{
             WebkitMaskImage: 'radial-gradient(circle at center, rgba(0,0,0,1) 50%, rgba(0,0,0,0.85) 70%, rgba(0,0,0,0) 86%)',
             maskImage: 'radial-gradient(circle at center, rgba(0,0,0,1) 50%, rgba(0,0,0,0.85) 70%, rgba(0,0,0,0) 86%)',
@@ -142,7 +142,7 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
             {handoff ? (
               <p className="px-4 text-lg leading-relaxed" role="alert">{GUIDE_HANDOFFS[handoff]}</p>
             ) : scenario ? (
-              <h2 className="text-2xl sm:text-4xl font-serif font-light text-zinc-100 leading-snug px-4 drop-shadow-[0_0_20px_rgba(255,255,255,0.2)]">
+              <h2 className="text-xl sm:text-2xl lg:text-[28px] font-serif font-light text-zinc-100 leading-relaxed px-2 sm:px-6 drop-shadow-[0_0_20px_rgba(255,255,255,0.2)]">
                 &ldquo;{scenario}&rdquo;
               </h2>
             ) : currentQuestion.rephraseFailed ? (
@@ -163,7 +163,7 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
         </AnimatePresence>
 
         {/* Calm Textarea inside LiquidGlass */}
-        <div className="w-full space-y-4">
+        <div className="w-full max-w-3xl space-y-4">
           {scenario && (
             <LiquidGlass
               aberrationIntensity={1.8}
@@ -181,7 +181,7 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
                 onKeyDown={handleKeyDown}
-                rows={5}
+                rows={4}
                 placeholder="Write what you’d tell them…"
                 className="w-full p-5 rounded-[20px] bg-transparent text-zinc-100 placeholder-zinc-400 font-sans text-base sm:text-lg focus:outline-none resize-none leading-relaxed"
               />
