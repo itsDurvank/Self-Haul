@@ -140,8 +140,11 @@ test('Phase 1: DB retrieval returns compact historical hints, similarity telemet
     await asUser(userA);
     const emptyRes = await retrieveRelevantMemory(adapter, userA, [], ['fear of applying'], { source: 'insight' });
     assert.equal(emptyRes.memories.length, 0);
+    assert.equal(emptyRes.telemetry.status, 'empty');
     assert.equal(emptyRes.telemetry.empty, true);
     assert.equal(emptyRes.telemetry.candidateCount, 0);
+    assert.equal(emptyRes.telemetry.embeddingFailures, 0);
+    assert.equal(emptyRes.telemetry.dbFailures, 0);
     assert.equal(emptyRes.telemetry.timedOut, false);
 
     // Seed userA session 1: one normal matched entry with hints + deltas, one safety-answer entry, one safety-thought entry
@@ -231,6 +234,7 @@ test('Phase 1: DB retrieval returns compact historical hints, similarity telemet
     await asUser(userA);
     logs.length = 0;
     const res = await retrieveRelevantMemory(adapter, userA, [], ['fear of applying', 'safety check concern'], { source: 'insight' });
+    assert.equal(res.telemetry.status, 'matched');
     assert.equal(res.telemetry.timedOut, false);
     assert.equal(res.telemetry.candidateCount, 3); // only userA's 3 entries, never userB's
     assert.deepEqual(Array.from(res.telemetry.selectedIds), [qNormal, qSafeAns]);
@@ -275,10 +279,14 @@ test('Phase 1: DB retrieval returns compact historical hints, similarity telemet
     const afterDelete = await loadRelevantMemory(adapter, userA, [sessionA2], ['fear of applying'], { source: 'chat' });
     assert.equal(afterDelete.length, 0);
 
-    // Timeout handling returns [] and records timedOut: true cleanly
+    // Timeout handling returns [] and emits EXACTLY ONE terminal telemetry event even after slow RPC finishes
+    const timeoutEvents = [];
+    let rpcFinished = false;
+    logs.length = 0;
     const slowAdapter = {
       async rpc() {
-        await new Promise((r) => setTimeout(r, 80));
+        await new Promise((r) => setTimeout(r, 60));
+        rpcFinished = true;
         return { data: [], error: null };
       },
       from: adapter.from,
@@ -286,10 +294,51 @@ test('Phase 1: DB retrieval returns compact historical hints, similarity telemet
     const timeoutRes = await retrieveRelevantMemory(slowAdapter, userA, [], ['fear of applying'], {
       source: 'insight',
       timeoutMs: 15,
+      onTelemetry: (t) => timeoutEvents.push(t),
     });
     assert.equal(timeoutRes.memories.length, 0);
+    assert.equal(timeoutRes.telemetry.status, 'timeout');
     assert.equal(timeoutRes.telemetry.timedOut, true);
     assert.equal(timeoutRes.telemetry.empty, true);
+    // Wait until the underlying timed-out RPC finishes to confirm no duplicate terminal telemetry is emitted
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(rpcFinished, true);
+    assert.equal(timeoutEvents.length, 1);
+    assert.equal(logs.length, 1);
+
+    // Distinct failure status: db_failed on RPC error
+    const rpcFailAdapter = {
+      async rpc() {
+        return { data: null, error: { message: 'db down' } };
+      },
+      from: adapter.from,
+    };
+    const dbFailRes = await retrieveRelevantMemory(rpcFailAdapter, userA, [], ['fear of applying'], { source: 'insight' });
+    assert.equal(dbFailRes.memories.length, 0);
+    assert.equal(dbFailRes.telemetry.status, 'db_failed');
+    assert.equal(dbFailRes.telemetry.dbFailures, 1);
+    assert.equal(dbFailRes.telemetry.empty, true);
+    assert.equal(dbFailRes.telemetry.timedOut, false);
+
+    // Distinct failure status: embedding_failed when embedder returns null
+    const { retrieveRelevantMemory: retrieveWithFailedEmbed } = await loadSource(
+      '../src/lib/analysis/session.ts',
+      {
+        '@/lib/api': { isUuid: () => true, MAX_SESSION_ENTRIES: 200 },
+        '@/lib/analysis/guide-handoffs': guideHandoffs,
+        '@/lib/gemini/client': {
+          EMBEDDING_MODEL: 'gemini-embedding-001',
+          generateTextEmbedding: async () => null,
+        },
+      },
+      { console: { info: () => {} }, setTimeout, clearTimeout },
+    );
+    const embedFailRes = await retrieveWithFailedEmbed(adapter, userA, [], ['fear of applying'], { source: 'chat' });
+    assert.equal(embedFailRes.memories.length, 0);
+    assert.equal(embedFailRes.telemetry.status, 'embedding_failed');
+    assert.equal(embedFailRes.telemetry.embeddingFailures, 1);
+    assert.equal(embedFailRes.telemetry.empty, true);
+    assert.equal(embedFailRes.telemetry.timedOut, false);
   } finally {
     await db.close();
   }

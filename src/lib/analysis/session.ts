@@ -156,11 +156,21 @@ export async function loadMemoryRevision(db: ServerDatabase, userId: string) {
   return data?.deletion_revision ?? 0;
 }
 
+export type MemoryRetrievalStatus =
+  | 'matched'
+  | 'empty'
+  | 'embedding_failed'
+  | 'db_failed'
+  | 'timeout';
+
 export interface MemoryRetrievalTelemetry {
   source: 'insight' | 'chat' | 'unknown';
+  status: MemoryRetrievalStatus;
   durationMs: number;
   queryCount: number;
   candidateCount: number;
+  embeddingFailures: number;
+  dbFailures: number;
   selectedIds: string[];
   similarities: Record<string, number>;
   empty: boolean;
@@ -197,20 +207,35 @@ export async function retrieveRelevantMemory(
   const current = new Set(currentIds);
   const distinctQueries = [...new Set(queries.map((query) => query.trim()).filter(Boolean))].slice(0, memoryLimit);
 
+  let settled = false;
+  let lastTelemetry: MemoryRetrievalTelemetry | undefined;
+
   const emit = (partial: Omit<MemoryRetrievalTelemetry, 'source' | 'durationMs' | 'queryCount'>) => {
+    if (settled) return lastTelemetry!;
+    settled = true;
     const telemetry: MemoryRetrievalTelemetry = {
       source,
       durationMs: Date.now() - startedAt,
       queryCount: distinctQueries.length,
       ...partial,
     };
+    lastTelemetry = telemetry;
     if (options.onTelemetry) options.onTelemetry(telemetry);
     logMemoryTelemetry(telemetry);
     return telemetry;
   };
 
   if (!distinctQueries.length) {
-    const telemetry = emit({ candidateCount: 0, selectedIds: [], similarities: {}, empty: true, timedOut: false });
+    const telemetry = emit({
+      status: 'empty',
+      candidateCount: 0,
+      embeddingFailures: 0,
+      dbFailures: 0,
+      selectedIds: [],
+      similarities: {},
+      empty: true,
+      timedOut: false,
+    });
     return { memories: [], telemetry };
   }
 
@@ -219,14 +244,23 @@ export async function retrieveRelevantMemory(
     const analysisById = new Map<string, ExtractedQuestionAnalysis>();
     const similarityById = new Map<string, number>();
     let candidateCount = 0;
+    let embeddingFailures = 0;
+    let dbFailures = 0;
 
     const matches = await Promise.all(distinctQueries.map(async (query) => {
       const embedding = await generateTextEmbedding(query);
-      if (!embedding) return [];
+      if (!embedding) {
+        embeddingFailures++;
+        return [];
+      }
+      if (settled) return [];
       const { data, error } = await db.rpc('match_question_analysis', {
         query_embedding: embedding, match_threshold: 0.65, match_count: 12,
       });
-      if (error || !Array.isArray(data)) return [];
+      if (error || !Array.isArray(data)) {
+        dbFailures++;
+        return [];
+      }
       candidateCount += data.length;
 
       const seen = new Set<string>();
@@ -249,6 +283,8 @@ export async function retrieveRelevantMemory(
       return orderedIds;
     }));
 
+    if (settled) return { memories: [], telemetry: lastTelemetry! };
+
     const ranked = new Set<string>();
     for (let rank = 0; rank < perConcernLimit; rank++) {
       for (const group of matches) {
@@ -257,7 +293,21 @@ export async function retrieveRelevantMemory(
     }
     const ids = [...ranked].slice(0, memoryLimit);
     if (!ids.length) {
-      const telemetry = emit({ candidateCount, selectedIds: [], similarities: {}, empty: true, timedOut: false });
+      const status: MemoryRetrievalStatus = dbFailures > 0
+        ? 'db_failed'
+        : embeddingFailures > 0
+          ? 'embedding_failed'
+          : 'empty';
+      const telemetry = emit({
+        status,
+        candidateCount,
+        embeddingFailures,
+        dbFailures,
+        selectedIds: [],
+        similarities: {},
+        empty: true,
+        timedOut: false,
+      });
       return { memories: [], telemetry };
     }
 
@@ -265,8 +315,19 @@ export async function retrieveRelevantMemory(
       db.from('questions').select('id, raw_text, created_at').eq('user_id', userId).in('id', ids),
       db.from('answers').select('question_id, raw_text, answer_analysis, deltas').eq('user_id', userId).in('question_id', ids),
     ]);
+    if (settled) return { memories: [], telemetry: lastTelemetry! };
     if (questionsError || answersError) {
-      const telemetry = emit({ candidateCount, selectedIds: [], similarities: {}, empty: true, timedOut: false });
+      dbFailures++;
+      const telemetry = emit({
+        status: 'db_failed',
+        candidateCount,
+        embeddingFailures,
+        dbFailures,
+        selectedIds: [],
+        similarities: {},
+        empty: true,
+        timedOut: false,
+      });
       return { memories: [], telemetry };
     }
 
@@ -314,7 +375,10 @@ export async function retrieveRelevantMemory(
     });
 
     const telemetry = emit({
+      status: memories.length > 0 ? 'matched' : 'empty',
       candidateCount,
+      embeddingFailures,
+      dbFailures,
       selectedIds,
       similarities,
       empty: memories.length === 0,
@@ -329,7 +393,16 @@ export async function retrieveRelevantMemory(
         run(),
         new Promise<{ memories: ReflectionEvidence[]; telemetry: MemoryRetrievalTelemetry }>((resolve) => {
           timeoutHandle = setTimeout(() => {
-            const telemetry = emit({ candidateCount: 0, selectedIds: [], similarities: {}, empty: true, timedOut: true });
+            const telemetry = emit({
+              status: 'timeout',
+              candidateCount: 0,
+              embeddingFailures: 0,
+              dbFailures: 0,
+              selectedIds: [],
+              similarities: {},
+              empty: true,
+              timedOut: true,
+            });
             resolve({ memories: [], telemetry });
           }, options.timeoutMs);
         }),
