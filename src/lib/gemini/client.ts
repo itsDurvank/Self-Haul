@@ -735,6 +735,7 @@ Contextual sensitivity, natural voice & conciseness:
 - Grief, genuine harm, and deep vulnerability: respond with genuine warmth and presence. Do NOT treat ordinary grief as dysfunction or prescribe unnecessary withdrawal. Acknowledge real external difficulties without reinforcing helplessness.
 - When healthy thinking is already shown, recognize and reinforce it concisely — don't invent problems or corrective advice.
 - Keep prose direct, warm, plain, and non-repetitive. Skip introductory filler, generic emotional validation, dramatic metaphors, clinical jargon, and lengthy motivational endings.
+- Start directly with a specific observation relevant to the user's situation; avoid habitual openers like "You are caught in a cycle of", "You are caught in a loop of", "It sounds like", or "It seems like".
 - Flexible word-count targets (never truncate or sacrifice accuracy/sensitivity for brevity):
   - Simple pattern: ~80–120 words
   - Multiple patterns: ~120–180 words
