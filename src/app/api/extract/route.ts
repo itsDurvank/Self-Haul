@@ -19,7 +19,6 @@ export async function POST(req: Request) {
     if (existing?.embedding_model === EMBEDDING_MODEL) {
       return NextResponse.json({ success: true });
     }
-    if (!question.rephrased_text) return apiError('The entry is still being prepared.', 409);
 
     const quotaError = await checkAiQuota(auth.supabase);
     if (quotaError) return quotaError;

@@ -471,11 +471,11 @@ const REFLECTION_OUTLINE_INSTRUCTION = `Find the dilemma beneath this personal d
 
 Preserve the circumstances that shape the dilemma (first job, being out of work, changing fields while employed, or responsibility for an expense) only when stated. Keep worries about others' reactions as worries. Preserve the original strength of each feeling. Generalize identifying details such as names, specific job titles, amounts, dates, and places without adding or changing the stakes.`;
 
-const REFLECTION_SCENE_INSTRUCTION = `Rewrite the emotional dilemma from the structured outline (goal, whatHappened, blocker, coping, fear) as a short, relatable analogy about a fictional character working in a COMPLETELY DIFFERENT job or profession — choose freely and creatively so no two stories feel alike.
+const REFLECTION_SCENE_INSTRUCTION = `Rewrite the emotional dilemma from the structured outline (goal, whatHappened, blocker, coping, fear) as a short, relatable analogy about a fictional character working in a COMPLETELY DIFFERENT job or profession — a job, never a hobby. Choose freely and creatively so no two stories feel alike.
 
 Rules:
 - Use the provided fictional first name (never start with "Someone").
-- Place the character in a DIFFERENT job/field from the original — never default to laptops, blank screens, blinking cursors, resumes, portfolios, or corporate tech offices.
+- Place the character in a DIFFERENT job/field from the original (a job, never a hobby) — never default to laptops, blank screens, blinking cursors, resumes, portfolios, or corporate tech offices.
 - Map EVERY key detail from the outline 1-to-1 into the new job: goal, whatHappened, blocker, coping, and fear. You may blur specific relationships (e.g., family, partner, coworker, peer, mentor) naturally to create psychological distance while keeping the same emotional stakes and tension.
 - Write in plain, simple, warm sentences a friend would say out loud (50 to 90 words).
 - End with ONE short, natural question inviting the reader to advise the character (vary the question naturally, e.g., "What would you tell them?", "What would you say to him?", "How would you help her see this?", "What should they do this week?").
@@ -483,18 +483,19 @@ Rules:
 - Return ONLY the short story + closing question. No preamble, no quotes, no markdown.
 
 Examples of the exact style and distance (never reuse these exact stories):
-- Career delay after relying on shortcuts -> Nisha finished cooking school six months ago. Her training kitchen was always rushed, so she leaned on ready-made sauces and isn't sure what she can cook herself. Two weeks of practice might fix that, but she keeps putting it off while classmates find jobs.
+- Career delay after relying on shortcuts -> Nisha finished culinary training six months ago. Her training kitchen was always rushed, so she leaned on ready-made sauces and isn't sure what she can cook herself. Two weeks of practice might fix that, but she keeps putting it off while classmates find jobs.
 What would you tell Nisha?
-- Regret over potential + escaping by sleeping -> Arjun always had a gift for drawing and wishes he'd taken it seriously sooner. Each time he picks up the pencil, he thinks of how good he could've been by now. It gets so heavy that he naps or scrolls instead.
+- Regret over potential + escaping by sleeping -> Arjun joined an architecture firm late after wishing for years he'd pursued industrial design sooner. Each time he opens a client brief, he thinks of the designer he could've become by now. It gets so heavy that he naps or scrolls instead of sketching concepts.
 What would you say to him?
 - Perfectionism + missed timeline + guilt -> Meera planned to open her own dance studio by now. She ignored her instinct to begin, and the date she set has passed. If it can't happen on time and properly, she doesn't know how to do it at all. The guilt makes it hard to think.
 How would you help her see this?
-- Unused head start + friends catching up -> Rohan started football earlier than his friends and had a real head start. He didn't use it. Now they're training hard, and he's sure they'll leave him behind.
+- Unused head start + friends catching up -> Rohan joined a law firm a year ahead of his classmates and had a real head start on building his client book. He didn't use it. Now they're taking cases every week, and he's sure they'll leave him behind.
 What should Rohan do this week?`;
 
 const REFLECTION_SCENE_REVIEW = `Review whether the fictional analogy faithfully mirrors the emotional dilemma of the original. A fictional first name, a COMPLETELY DIFFERENT job or field, blurred/generalized relationships (e.g., peer, coworker, friend, mentor, relative), everyday objects, avoidance habits matching the original, and a short closing question asking the reader what they would tell the character are ALL expected and MUST NOT be listed as issues.
 
 List only material issues:
+- a missing goal, event, blocker, coping habit, or fear that was in the original
 - invented heavy crises or obligations (rent, debt, illness, family emergency, losing a home) that weren't in the original
 - a much stronger or weaker emotional tone (e.g., hesitation turned into terror, or regret erased)
 - giving the reader advice or deciding the outcome inside the story
@@ -524,6 +525,8 @@ export interface RephraseResult {
 }
 
 export interface RephraseOptions {
+  characterName?: string;
+  jobHint?: string;
   excludedNames?: string[];
   excludedSettings?: string[];
 }
@@ -551,7 +554,7 @@ export async function rephraseDoubtToThirdPerson(
   let outline: StructuredOutline | undefined;
   let fallbackOutline: string | undefined;
   let scene: string | undefined;
-  let lastScene: string | undefined;
+  let unreviewedScene: string | undefined;
   let rejectedScenes = 0;
   for (const modelName of GEMINI_INTERACTIVE_MODELS) {
     try {
@@ -600,16 +603,19 @@ export async function rephraseDoubtToThirdPerson(
       }
 
       if (!scene) {
-        const characterName = pickCharacterName(rawText, options.excludedNames);
+        const characterName = options.characterName?.trim() || pickCharacterName(rawText, options.excludedNames);
         const avoidSettings = options.excludedSettings?.length
           ? `\nAvoid reusing these settings already used in this session: ${options.excludedSettings.join('; ')}.`
+          : '';
+        const jobDirection = options.jobHint?.trim()
+          ? `\nSet this character's job in a field like: ${options.jobHint.trim()}.`
           : '';
         const response = await ai.models.generateContent({
           model: modelName,
           contents: JSON.stringify(outline),
           config: {
             temperature: 0.85,
-            systemInstruction: `${REFLECTION_SCENE_INSTRUCTION}\n\nFor this scene, use the fictional first name "${characterName}" for the main character.${avoidSettings}`,
+            systemInstruction: `${REFLECTION_SCENE_INSTRUCTION}\n\nFor this scene, use the fictional first name "${characterName}" for the main character.${jobDirection}${avoidSettings}`,
             abortSignal: AbortSignal.timeout(15_000),
             httpOptions: { retryOptions: { attempts: 1 } },
           },
@@ -617,7 +623,7 @@ export async function rephraseDoubtToThirdPerson(
         const result = response.text?.trim();
         if (!result || result.includes('API key not valid') || containsWebsite(result)) continue;
         scene = result.replace(/^["']|["']$/g, '');
-        lastScene = scene;
+        unreviewedScene = scene;
       }
 
       const review = await ai.models.generateContent({
@@ -639,6 +645,8 @@ export async function rephraseDoubtToThirdPerson(
       const issues = JSON.parse(review.text ?? '{}').issues;
       if (!Array.isArray(issues)) continue;
       if (!issues.length) return { text: scene, isFallback: false };
+      // Actively rejected by reviewer — never show this rejected scene to the user.
+      unreviewedScene = undefined;
       rejectedScenes++;
       if (rejectedScenes >= 2) break;
       outline = undefined;
@@ -650,7 +658,7 @@ export async function rephraseDoubtToThirdPerson(
     }
   }
 
-  if (lastScene) return { text: lastScene, isFallback: true };
+  if (unreviewedScene) return { text: unreviewedScene, isFallback: true };
   if (fallbackOutline) return { text: fallbackOutline, isFallback: true };
   throw new Error('The reflection scenario is temporarily unavailable');
 }

@@ -100,6 +100,8 @@ export function useSelfHaul() {
   const rephraseQueue = useRef(Promise.resolve());
   const rephraseActive = useRef(0);
   const rephraseWaiters = useRef<Array<() => void>>([]);
+  const assignedNames = useRef(new Map<string, string>());
+  const assignedJobs = useRef(new Map<string, string>());
 
   const invalidateAuthRequest = useCallback(() => { authRequest.current++; }, []);
 
@@ -222,6 +224,32 @@ export function useSelfHaul() {
     const key = userId + ':' + question.id;
     const existing = rephrases.current.get(key);
     if (existing) return existing;
+    const namePool = [
+      'Aarav', 'Anaya', 'Arjun', 'Ben', 'Clara', 'Daniel', 'Dev', 'Diya', 'Hannah', 'Isha',
+      'Jaden', 'Kabir', 'Kiran', 'Leah', 'Liam', 'Meera', 'Mina', 'Nikhil', 'Nora', 'Omar',
+      'Owen', 'Priya', 'Rohan', 'Sara', 'Sora', 'Tara', 'Toby', 'Vikram', 'Yusuf', 'Zara',
+    ];
+    const jobAngles = [
+      'skilled trade or craft', 'healthcare or clinic work', 'hospitality or culinary work',
+      'retail or shop management', 'logistics or transport', 'education or tutoring',
+      'creative studio or architecture', 'law or public service', 'agriculture or field work',
+      'manufacturing or engineering shop',
+    ];
+    if (!assignedNames.current.has(key)) {
+      const used = new Set(assignedNames.current.values());
+      const free = namePool.filter((n) => !used.has(n));
+      const pool = free.length ? free : namePool;
+      assignedNames.current.set(key, pool[Math.floor(Math.random() * pool.length)]);
+    }
+    if (!assignedJobs.current.has(key)) {
+      const used = new Set(assignedJobs.current.values());
+      const free = jobAngles.filter((j) => !used.has(j));
+      const pool = free.length ? free : jobAngles;
+      assignedJobs.current.set(key, pool[Math.floor(Math.random() * pool.length)]);
+    }
+    const characterName = assignedNames.current.get(key);
+    const jobHint = assignedJobs.current.get(key);
+
     const maxConcurrentRephrases = 2;
     const job = (async () => {
       if (rephraseActive.current >= maxConcurrentRephrases) {
@@ -230,7 +258,7 @@ export function useSelfHaul() {
       rephraseActive.current++;
       try {
         if (activeAccount.current !== userId) return;
-        const result = await post('/api/rephrase', { userId, questionId: question.id });
+        const result = await post('/api/rephrase', { userId, questionId: question.id, characterName, jobHint });
         const handoff = isGuideHandoff(result.handoff) ? result.handoff : undefined;
         if (!handoff && (typeof result.rephrasedText !== 'string' || !result.rephrasedText.trim())) {
           throw new Error('The scenario could not be loaded.');

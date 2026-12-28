@@ -52,9 +52,12 @@ export async function POST(req: Request) {
         .map((text) => text.split(/[.!?]/)[0]?.trim())
         .filter((s): s is string => Boolean(s));
 
+      const characterName = typeof body?.characterName === 'string' ? body.characterName.trim().slice(0, 32) : undefined;
+      const jobHint = typeof body?.jobHint === 'string' ? body.jobHint.trim().slice(0, 64) : undefined;
+
       const [{ scope }, generated] = await Promise.all([
         classifyReflectionTurn([{ role: 'user', content: question.raw_text }], false),
-        rephraseDoubtToThirdPerson(question.raw_text, { excludedNames, excludedSettings }),
+        rephraseDoubtToThirdPerson(question.raw_text, { characterName, jobHint, excludedNames, excludedSettings }),
       ]);
       if (isGuideHandoff(scope)) return NextResponse.json({ handoff: scope });
       rephrasedText = generated.text;

@@ -61,7 +61,7 @@ test('rephrasing retries a scene that changes the stakes and keeps raw text out 
     JSON.stringify(outline), badStory, JSON.stringify({ issues: ['Invented rent.'] }),
     JSON.stringify(outline), badStory, JSON.stringify({ issues: ['Invented rent.'] }),
   );
-  assert.deepEqual({ ...await exports.rephraseDoubtToThirdPerson(raw) }, { text: badStory, isFallback: true });
+  assert.deepEqual({ ...await exports.rephraseDoubtToThirdPerson(raw) }, { text: outline.dilemma, isFallback: true });
   assert.equal(exports.isGibberishOrShortNoise('मैं अपनी पहली नौकरी के बारे में चिंतित हूँ।'), false);
   assert.equal(exports.isGibberishOrShortNoise('asdf'), true);
 });
