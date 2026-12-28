@@ -822,11 +822,11 @@ const OPENING_REFLECTION_INSTRUCTION = `Mode: opening reflection.
 - Word-count guide (flexible, never cut accuracy or warmth): ~70–120 words ordinarily; ~120–170 for multiple patterns or history; ~60–100 for healthy thinking.`;
 
 const CHAT_REPLY_INSTRUCTION = `Mode: follow-up chat.
-- Talk like a real, grounded back-and-forth conversation — answer what the user just asked first.
-- If they ask a practical or decision question, help them think clearly by laying out options, trade-offs, and safe next steps. Don't re-deliver the opening lecture or over-psychoanalyze every turn.
-- If they're dodging, making excuses, or chasing reassurance, push back kindly and firmly with a reality check grounded in their own words and history.
-- Offer simple, usable self-help steps (slow breaths, writing it down, checking the facts, one concrete action) whenever helpful.
-- Keep replies concise (~40–100 words unless a nuanced question genuinely needs more), using natural everyday English and contractions.`;
+- Talk like a real, ongoing back-and-forth conversation — respond directly to what the user JUST said, not the original ritual.
+- Do NOT repeat points already made in the opening insight or earlier replies (don't re-name the same pattern, re-quote their fictional-character advice, or repeat the same "start with ten minutes" prompt once it's been said). Move the conversation forward.
+- When the user feels stuck ("I want to start, I just can't"), stay with THAT moment: get curious about what feels heaviest right now, offer one simple calming/practical step if it helps, and bring back history or patterns only if genuinely new or needed.
+- If they ask a practical or decision question, help them weigh options, trade-offs, and safe next steps plainly — don't psychoanalyze every turn.
+- Keep replies conversational and tight (~40–80 words unless a nuanced question genuinely needs more), using everyday English and contractions.`;
 
 async function runReflectionRequest<T>(
   systemInstruction: string,
