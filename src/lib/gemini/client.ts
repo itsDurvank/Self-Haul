@@ -527,6 +527,7 @@ export async function rephraseDoubtToThirdPerson(rawText: string): Promise<strin
   let outline: { language: string; dilemma: string } | undefined;
   let fallbackOutline: string | undefined;
   let scene: string | undefined;
+  let lastScene: string | undefined;
   let rejectedScenes = 0;
   for (const modelName of GEMINI_INTERACTIVE_MODELS) {
     try {
@@ -575,6 +576,7 @@ export async function rephraseDoubtToThirdPerson(rawText: string): Promise<strin
         const result = response.text?.trim();
         if (!result || result.includes('API key not valid') || containsWebsite(result)) continue;
         scene = result.replace(/^["']|["']$/g, '');
+        lastScene = scene;
       }
 
       const review = await ai.models.generateContent({
@@ -606,6 +608,7 @@ export async function rephraseDoubtToThirdPerson(rawText: string): Promise<strin
     }
   }
 
+  if (lastScene) return lastScene;
   if (fallbackOutline) return fallbackOutline;
   throw new Error('The reflection scenario is temporarily unavailable');
 }

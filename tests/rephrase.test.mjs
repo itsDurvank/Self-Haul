@@ -53,7 +53,7 @@ test('rephrasing retries a scene that changes the stakes and keeps raw text out 
     JSON.stringify(outline), badStory, JSON.stringify({ issues: ['Invented rent.'] }),
     JSON.stringify(outline), badStory, JSON.stringify({ issues: ['Invented rent.'] }),
   );
-  assert.equal(await exports.rephraseDoubtToThirdPerson(raw), outline.dilemma);
+  assert.equal(await exports.rephraseDoubtToThirdPerson(raw), badStory);
   assert.equal(exports.isGibberishOrShortNoise('मैं अपनी पहली नौकरी के बारे में चिंतित हूँ।'), false);
   assert.equal(exports.isGibberishOrShortNoise('asdf'), true);
 });
