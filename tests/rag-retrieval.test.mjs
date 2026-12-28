@@ -343,3 +343,118 @@ test('Phase 1: DB retrieval returns compact historical hints, similarity telemet
     await db.close();
   }
 });
+
+test('Phase 2: behavioural reranking promotes cross-domain same-mechanism patterns and caps distortion-only overlap', async () => {
+  const db = await setupDb();
+  const guideHandoffs = await loadSource('../src/lib/analysis/guide-handoffs.ts', {});
+  const {
+    retrieveRelevantMemory,
+    computeBehavioralRelevance,
+    extractBehavioralSignals,
+  } = await loadSource(
+    '../src/lib/analysis/session.ts',
+    {
+      '@/lib/api': { isUuid: () => true, MAX_SESSION_ENTRIES: 200 },
+      '@/lib/analysis/guide-handoffs': guideHandoffs,
+      '@/lib/gemini/client': {
+        EMBEDDING_MODEL: 'gemini-embedding-001',
+        generateTextEmbedding: async () => makeVector([1, 0, 0]),
+      },
+    },
+    { console: { info: () => {} }, setTimeout, clearTimeout },
+  );
+
+  try {
+    const querySignals = extractBehavioralSignals({
+      life_domain: 'career',
+      primary_emotion: 'fear',
+      cognitive_distortions: ['catastrophizing', 'all-or-nothing'],
+      coping_response: 'avoidant',
+      action_orientation: 'rumination-only',
+      locus_of_control: 'external',
+    });
+
+    // Null discipline: missing signals return null rather than 0
+    assert.equal(computeBehavioralRelevance(querySignals, {}), null);
+
+    // Single distortion label without coping/action match must stay capped very low
+    const singleLabelScore = computeBehavioralRelevance(querySignals, {
+      cognitive_distortions: ['catastrophizing'],
+      coping_response: 'problem-focused',
+      action_orientation: 'action-taken',
+      locus_of_control: 'internal',
+      primary_emotion: 'hope',
+    });
+    assert.ok(singleLabelScore !== null && singleLabelScore <= 0.06, `Expected low single-label score, got ${singleLabelScore}`);
+
+    // Seed real DB with 5 entries mimicking our baseline:
+    // - safety-flagged top vector (must NOT crowd out valid safe memories)
+    // - same-topic/different-behaviour slightly higher semantic sim (0.71)
+    // - diff-topic/same-behaviour #1 (0.77)
+    // - diff-topic/same-behaviour #2 (0.72)
+    // - same-topic/same-behaviour slightly lower semantic sim (0.67)
+    const user = randomUUID();
+    const session = randomUUID();
+    await db.query('insert into auth.users(id, email) values ($1, $2)', [user, 'p2@example.test']);
+    await db.exec('set role authenticated');
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
+
+    const qSafetyTop = randomUUID();
+    const qSameTopicDiffBeh = randomUUID();
+    const qDiffTopicSame1 = randomUUID();
+    const qDiffTopicSame2 = randomUUID();
+    const qSameTopicSameBeh = randomUUID();
+
+    await db.query('select save_ritual($1, $2::jsonb)', [session, JSON.stringify([
+      { id: qSafetyTop, text: 'I cannot breathe right now and have chest pain.' },
+      { id: qSameTopicDiffBeh, text: 'My application was rejected so I fixed two gaps and reapplied.' },
+      { id: qDiffTopicSame1, text: 'I keep rewriting a message to my friend and delaying sending it out of fear.' },
+      { id: qDiffTopicSame2, text: 'I keep postponing my doctor appointment because I fear bad news.' },
+      { id: qSameTopicSameBeh, text: 'I dropped out of the hackathon because I did not want to fail openly.' },
+    ])]);
+
+    const vecWithSim = (s) => makeVector([s, Math.sqrt(Math.max(0, 1 - s * s)), 0]);
+    const insertAnalysis = (id, analysis, sim) => db.query(
+      'insert into question_analysis (question_id, user_id, analysis_json, embedding, embedding_model) values ($1, $2, $3::jsonb, $4::vector, $5)',
+      [id, user, JSON.stringify(analysis), JSON.stringify(vecWithSim(sim)), 'gemini-embedding-001'],
+    );
+
+    await insertAnalysis(qSafetyTop, { coping_response: 'avoidant' }, 0.99);
+    await insertAnalysis(qDiffTopicSame1, {
+      life_domain: 'relationship', primary_emotion: 'fear',
+      cognitive_distortions: ['catastrophizing', 'all-or-nothing'],
+      coping_response: 'avoidant', action_orientation: 'rumination-only', locus_of_control: 'external',
+    }, 0.77);
+    await insertAnalysis(qDiffTopicSame2, {
+      life_domain: 'health', primary_emotion: 'fear',
+      cognitive_distortions: ['catastrophizing'],
+      coping_response: 'avoidant', action_orientation: 'rumination-only', locus_of_control: 'external',
+    }, 0.72);
+    await insertAnalysis(qSameTopicDiffBeh, {
+      life_domain: 'career', primary_emotion: 'sadness',
+      cognitive_distortions: [],
+      coping_response: 'problem-focused', action_orientation: 'action-taken', locus_of_control: 'internal',
+    }, 0.71);
+    await insertAnalysis(qSameTopicSameBeh, {
+      life_domain: 'career', primary_emotion: 'shame',
+      cognitive_distortions: ['catastrophizing', 'overgeneralization'],
+      coping_response: 'avoidant', action_orientation: 'rumination-only', locus_of_control: 'external',
+    }, 0.67);
+
+    const adapter = makePgAdapter(db);
+    const res = await retrieveRelevantMemory(adapter, user, [], ['fear of applying'], {
+      source: 'insight',
+      behavioralSignals: [querySignals],
+    });
+
+    assert.equal(res.telemetry.status, 'matched');
+    // All 3 selected entries are the SAFE same-behaviour patterns (safety entry skipped without stealing a slot,
+    // and same-topic/same-behaviour promoted ahead of same-topic/different-behaviour)
+    assert.deepEqual(Array.from(res.telemetry.selectedIds), [qDiffTopicSame1, qDiffTopicSame2, qSameTopicSameBeh]);
+    assert.ok(res.telemetry.rerankScores && res.telemetry.rerankScores[qSameTopicSameBeh] > 0.65);
+    assert.equal(res.memories.some((m) => m.thought.includes('chest pain')), false);
+    assert.equal(res.memories.some((m) => m.thought.includes('fixed two gaps')), false);
+  } finally {
+    await db.close();
+  }
+});

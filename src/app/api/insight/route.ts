@@ -1,7 +1,15 @@
 import { NextResponse } from 'next/server';
 import { apiError, authorize, checkAiQuota, readBody, unavailable } from '@/lib/api';
 import { GUIDE_HANDOFFS } from '@/lib/analysis/guide-handoffs';
-import { isQuestionList, loadMemoryRevision, loadRelevantMemory, loadSessionContext, ritualHandoff, reflectionEvidence } from '@/lib/analysis/session';
+import {
+  extractBehavioralSignals,
+  isQuestionList,
+  loadMemoryRevision,
+  loadRelevantMemory,
+  loadSessionContext,
+  ritualHandoff,
+  reflectionEvidence,
+} from '@/lib/analysis/session';
 import { generateInsightGapAnalysis, isGibberishOrShortNoise } from '@/lib/gemini/client';
 
 export const maxDuration = 60;
@@ -28,12 +36,22 @@ export async function POST(req: Request) {
     const quotaError = await checkAiQuota(supabase);
     if (quotaError) return quotaError;
     const recentIds = [...questionIds].reverse();
-    const concernsById = new Map(relevant.map((entry) =>
-      [entry.input?.entry_id, entry.stated_concern?.trim() || entry.input?.raw_text || '']));
-    const concerns = recentIds.map((id) => concernsById.get(id) ?? '');
+    const entriesById = new Map(relevant.map((entry) => [entry.input?.entry_id, entry]));
+    const concerns = recentIds.map((id) => {
+      const entry = entriesById.get(id);
+      if (!entry) return '';
+      return [entry.stated_concern?.trim() || entry.input?.raw_text || '', entry.core_concern?.trim()]
+        .filter(Boolean)
+        .join(' ');
+    });
+    const behavioralSignals = recentIds.map((id) => extractBehavioralSignals(entriesById.get(id)));
     const [deletionRevision, memories] = await Promise.all([
       loadMemoryRevision(supabase, userId),
-      loadRelevantMemory(supabase, userId, questionIds, concerns, { source: 'insight', timeoutMs: 2_500 }),
+      loadRelevantMemory(supabase, userId, questionIds, concerns, {
+        source: 'insight',
+        timeoutMs: 2_500,
+        behavioralSignals,
+      }),
     ]);
     const rawInsight = await generateInsightGapAnalysis(reflectionEvidence(relevant), memories);
     const hasWrittenAnswer = relevant.some((entry) => Boolean(entry.user_response_answer?.trim()));

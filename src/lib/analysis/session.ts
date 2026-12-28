@@ -163,6 +163,14 @@ export type MemoryRetrievalStatus =
   | 'db_failed'
   | 'timeout';
 
+export interface BehavioralSignals {
+  cognitiveDistortions?: string[];
+  copingResponse?: ExtractedQuestionAnalysis['coping_response'];
+  actionOrientation?: ExtractedQuestionAnalysis['action_orientation'];
+  locusOfControl?: ExtractedQuestionAnalysis['locus_of_control'];
+  primaryEmotion?: string | null;
+}
+
 export interface MemoryRetrievalTelemetry {
   source: 'insight' | 'chat' | 'unknown';
   status: MemoryRetrievalStatus;
@@ -173,6 +181,7 @@ export interface MemoryRetrievalTelemetry {
   dbFailures: number;
   selectedIds: string[];
   similarities: Record<string, number>;
+  rerankScores?: Record<string, number>;
   empty: boolean;
   timedOut: boolean;
 }
@@ -180,7 +189,81 @@ export interface MemoryRetrievalTelemetry {
 export interface LoadMemoryOptions {
   source?: 'insight' | 'chat';
   timeoutMs?: number;
+  behavioralSignals?: Array<BehavioralSignals | undefined>;
   onTelemetry?: (telemetry: MemoryRetrievalTelemetry) => void;
+}
+
+export function extractBehavioralSignals(analysis?: ExtractedQuestionAnalysis | null): BehavioralSignals | undefined {
+  if (!analysis) return undefined;
+  const signals: BehavioralSignals = {};
+  if (analysis.cognitive_distortions?.length) signals.cognitiveDistortions = analysis.cognitive_distortions;
+  if (analysis.coping_response) signals.copingResponse = analysis.coping_response;
+  if (analysis.action_orientation) signals.actionOrientation = analysis.action_orientation;
+  if (analysis.locus_of_control) signals.locusOfControl = analysis.locus_of_control;
+  if (analysis.primary_emotion) signals.primaryEmotion = analysis.primary_emotion;
+  return Object.keys(signals).length ? signals : undefined;
+}
+
+/**
+ * Lightweight deterministic behavioural relevance score in [0, 1].
+ * Preserves null discipline: only signals present on both sides contribute.
+ * Sharing a single distortion label without matching coping/action is capped low
+ * so one label never impersonates a recurring behavioural pattern.
+ */
+export function computeBehavioralRelevance(
+  query: BehavioralSignals | undefined,
+  candidate: ExtractedQuestionAnalysis | null | undefined,
+): number | null {
+  if (!query || !candidate) return null;
+  let score = 0;
+  let maxWeight = 0;
+  let mechanismMatched = false;
+
+  if (query.copingResponse && candidate.coping_response) {
+    maxWeight += 0.30;
+    if (query.copingResponse === candidate.coping_response) {
+      score += 0.30;
+      mechanismMatched = true;
+    }
+  }
+  if (query.actionOrientation && candidate.action_orientation) {
+    maxWeight += 0.25;
+    if (query.actionOrientation === candidate.action_orientation) {
+      score += 0.25;
+      mechanismMatched = true;
+    }
+  }
+  if (query.locusOfControl && candidate.locus_of_control) {
+    maxWeight += 0.15;
+    if (query.locusOfControl === candidate.locus_of_control) {
+      score += 0.15;
+    }
+  }
+  if (query.primaryEmotion && candidate.primary_emotion) {
+    maxWeight += 0.10;
+    if (query.primaryEmotion === candidate.primary_emotion) {
+      score += 0.10;
+    }
+  }
+
+  const qDist = query.cognitiveDistortions?.length ? new Set(query.cognitiveDistortions.map((d) => d.toLowerCase())) : undefined;
+  const cDist = candidate.cognitive_distortions?.length ? new Set(candidate.cognitive_distortions.map((d) => d.toLowerCase())) : undefined;
+  if (qDist && cDist) {
+    maxWeight += 0.20;
+    let intersection = 0;
+    for (const d of qDist) {
+      if (cDist.has(d)) intersection++;
+    }
+    if (intersection > 0) {
+      const union = qDist.size + cDist.size - intersection;
+      const jaccard = intersection / union;
+      // Cap distortion-only overlap low when neither coping nor action matches.
+      score += mechanismMatched ? 0.20 * jaccard : Math.min(0.05, 0.20 * jaccard);
+    }
+  }
+
+  if (maxWeight === 0) return null;
+  return score / maxWeight;
 }
 
 interface MatchRow {
@@ -204,8 +287,17 @@ export async function retrieveRelevantMemory(
   const source = options.source ?? 'unknown';
   const memoryLimit = 3;
   const perConcernLimit = 2;
+  const safetyBufferLimit = 6;
   const current = new Set(currentIds);
-  const distinctQueries = [...new Set(queries.map((query) => query.trim()).filter(Boolean))].slice(0, memoryLimit);
+  const queryEntries: Array<{ text: string; signals?: BehavioralSignals }> = [];
+  const seenQueryTexts = new Set<string>();
+  for (let i = 0; i < queries.length && queryEntries.length < memoryLimit; i++) {
+    const text = queries[i].trim();
+    if (!text || seenQueryTexts.has(text)) continue;
+    seenQueryTexts.add(text);
+    queryEntries.push({ text, signals: options.behavioralSignals?.[i] });
+  }
+  const distinctQueries = queryEntries.map((q) => q.text);
 
   let settled = false;
   let lastTelemetry: MemoryRetrievalTelemetry | undefined;
@@ -247,7 +339,10 @@ export async function retrieveRelevantMemory(
     let embeddingFailures = 0;
     let dbFailures = 0;
 
-    const matches = await Promise.all(distinctQueries.map(async (query) => {
+    const rerankScoreById = new Map<string, number>();
+    let usedReranking = false;
+
+    const matches = await Promise.all(queryEntries.map(async ({ text: query, signals }) => {
       const embedding = await generateTextEmbedding(query);
       if (!embedding) {
         embeddingFailures++;
@@ -264,10 +359,11 @@ export async function retrieveRelevantMemory(
       candidateCount += data.length;
 
       const seen = new Set<string>();
-      const orderedIds: string[] = [];
+      const scored: Array<{ id: string; score: number }> = [];
       for (const row of data as MatchRow[]) {
         const id = row.question_id;
         if (!id || current.has(id)) continue;
+        const semSim = typeof row.similarity === 'number' && Number.isFinite(row.similarity) ? row.similarity : 0;
         if (typeof row.similarity === 'number' && Number.isFinite(row.similarity)) {
           const prev = similarityById.get(id);
           if (prev === undefined || row.similarity > prev) similarityById.set(id, row.similarity);
@@ -277,10 +373,20 @@ export async function retrieveRelevantMemory(
         }
         if (!seen.has(id)) {
           seen.add(id);
-          orderedIds.push(id);
+          const behav = computeBehavioralRelevance(signals, row.analysis_json ?? analysisById.get(id));
+          const combined = behav !== null ? 0.72 * semSim + 0.28 * behav : semSim;
+          if (behav !== null) {
+            usedReranking = true;
+            const prevRerank = rerankScoreById.get(id);
+            if (prevRerank === undefined || combined > prevRerank) rerankScoreById.set(id, combined);
+          }
+          scored.push({ id, score: combined });
         }
       }
-      return orderedIds;
+      if (signals) {
+        scored.sort((a, b) => b.score - a.score);
+      }
+      return scored.map((entry) => entry.id);
     }));
 
     if (settled) return { memories: [], telemetry: lastTelemetry! };
@@ -291,8 +397,8 @@ export async function retrieveRelevantMemory(
         if (rank < group.length) ranked.add(group[rank]);
       }
     }
-    const ids = [...ranked].slice(0, memoryLimit);
-    if (!ids.length) {
+    const primaryIds = [...ranked].slice(0, memoryLimit);
+    if (!primaryIds.length) {
       const status: MemoryRetrievalStatus = dbFailures > 0
         ? 'db_failed'
         : embeddingFailures > 0
@@ -311,12 +417,94 @@ export async function retrieveRelevantMemory(
       return { memories: [], telemetry };
     }
 
-    const [{ data: questions, error: questionsError }, { data: answers, error: answersError }] = await Promise.all([
-      db.from('questions').select('id, raw_text, created_at').eq('user_id', userId).in('id', ids),
-      db.from('answers').select('question_id, raw_text, answer_analysis, deltas').eq('user_id', userId).in('question_id', ids),
-    ]);
+    // Collect spare ranked candidates only as backfill if a primary match is filtered out for safety.
+    const spareSet = new Set<string>();
+    for (let rank = 0; rank < safetyBufferLimit; rank++) {
+      for (const group of matches) {
+        if (rank < group.length) {
+          const id = group[rank];
+          if (!primaryIds.includes(id)) spareSet.add(id);
+        }
+      }
+    }
+    const spareIds = [...spareSet].slice(0, safetyBufferLimit);
+
+    const hydrateIds = async (ids: string[]) => {
+      const [{ data: questions, error: questionsError }, { data: answers, error: answersError }] = await Promise.all([
+        db.from('questions').select('id, raw_text, created_at').eq('user_id', userId).in('id', ids),
+        db.from('answers').select('question_id, raw_text, answer_analysis, deltas').eq('user_id', userId).in('question_id', ids),
+      ]);
+      if (questionsError || answersError) {
+        return { error: true as const };
+      }
+      return {
+        error: false as const,
+        questions: new Map((questions ?? []).map((question) => [
+          question.id,
+          { rawText: question.raw_text as string, createdAt: (question as { created_at?: string }).created_at },
+        ])),
+        answers: new Map((answers ?? []).map((answer) => [
+          answer.question_id,
+          answer as StoredAnswer & { question_id: string },
+        ])),
+      };
+    };
+
+    const selectedIds: string[] = [];
+    const similarities: Record<string, number> = {};
+    const rerankScores: Record<string, number> = {};
+    const memories: ReflectionEvidence[] = [];
+
+    const appendFromBatch = (
+      ids: string[],
+      questionsById: Map<string, { rawText: string; createdAt?: string }>,
+      answersById: Map<string, StoredAnswer & { question_id: string }>,
+    ) => {
+      let safetyFiltered = 0;
+      for (const id of ids) {
+        if (memories.length >= memoryLimit) break;
+        const row = questionsById.get(id);
+        if (!row?.rawText) continue;
+        if (directSafetyHandoff(row.rawText)) {
+          safetyFiltered++;
+          continue;
+        }
+        const answerRow = answersById.get(id);
+        const rawAnswer = answerRow?.raw_text;
+        const safeAnswer = !rawAnswer || rawAnswer === '[Skipped]' || directSafetyHandoff(rawAnswer)
+          ? undefined
+          : rawAnswer;
+
+        const analysis = analysisById.get(id);
+        const hints = (analysis || (safeAnswer && (answerRow?.answer_analysis || answerRow?.deltas)))
+          ? compactHints({
+            ...(analysis ?? {}),
+            input: { raw_text: row.rawText, entry_id: id, timestamp: row.createdAt ?? '' },
+            user_response_answer: safeAnswer ?? null,
+            answer_analysis: safeAnswer ? (answerRow?.answer_analysis ?? null) : null,
+            deltas: safeAnswer ? (answerRow?.deltas ?? null) : null,
+          })
+          : undefined;
+
+        selectedIds.push(id);
+        const sim = similarityById.get(id);
+        if (sim !== undefined) similarities[id] = Math.round(sim * 10000) / 10000;
+        const rr = rerankScoreById.get(id);
+        if (rr !== undefined) rerankScores[id] = Math.round(rr * 10000) / 10000;
+
+        memories.push({
+          thought: row.rawText,
+          ...(safeAnswer ? { answer: safeAnswer } : {}),
+          ...(row.createdAt ? { createdAt: row.createdAt } : {}),
+          ...(hints ? { hints } : {}),
+        });
+      }
+      return safetyFiltered;
+    };
+
+    const primaryBatch = await hydrateIds(primaryIds);
     if (settled) return { memories: [], telemetry: lastTelemetry! };
-    if (questionsError || answersError) {
+    if (primaryBatch.error) {
       dbFailures++;
       const telemetry = emit({
         status: 'db_failed',
@@ -330,49 +518,15 @@ export async function retrieveRelevantMemory(
       });
       return { memories: [], telemetry };
     }
+    const filteredCount = appendFromBatch(primaryIds, primaryBatch.questions, primaryBatch.answers);
 
-    const questionsById = new Map((questions ?? []).map((question) => [
-      question.id,
-      { rawText: question.raw_text as string, createdAt: (question as { created_at?: string }).created_at },
-    ]));
-    const answersById = new Map((answers ?? []).map((answer) => [
-      answer.question_id,
-      answer as StoredAnswer & { question_id: string },
-    ]));
-
-    const selectedIds: string[] = [];
-    const similarities: Record<string, number> = {};
-    const memories = ids.flatMap((id): ReflectionEvidence[] => {
-      const row = questionsById.get(id);
-      if (!row?.rawText || directSafetyHandoff(row.rawText)) return [];
-      const answerRow = answersById.get(id);
-      const rawAnswer = answerRow?.raw_text;
-      const safeAnswer = !rawAnswer || rawAnswer === '[Skipped]' || directSafetyHandoff(rawAnswer)
-        ? undefined
-        : rawAnswer;
-
-      const analysis = analysisById.get(id);
-      const hints = (analysis || (safeAnswer && (answerRow?.answer_analysis || answerRow?.deltas)))
-        ? compactHints({
-          ...(analysis ?? {}),
-          input: { raw_text: row.rawText, entry_id: id, timestamp: row.createdAt ?? '' },
-          user_response_answer: safeAnswer ?? null,
-          answer_analysis: safeAnswer ? (answerRow?.answer_analysis ?? null) : null,
-          deltas: safeAnswer ? (answerRow?.deltas ?? null) : null,
-        })
-        : undefined;
-
-      selectedIds.push(id);
-      const sim = similarityById.get(id);
-      if (sim !== undefined) similarities[id] = Math.round(sim * 10000) / 10000;
-
-      return [{
-        thought: row.rawText,
-        ...(safeAnswer ? { answer: safeAnswer } : {}),
-        ...(row.createdAt ? { createdAt: row.createdAt } : {}),
-        ...(hints ? { hints } : {}),
-      }];
-    });
+    if (filteredCount > 0 && memories.length < memoryLimit && spareIds.length > 0) {
+      const spareBatch = await hydrateIds(spareIds);
+      if (settled) return { memories: [], telemetry: lastTelemetry! };
+      if (!spareBatch.error) {
+        appendFromBatch(spareIds, spareBatch.questions, spareBatch.answers);
+      }
+    }
 
     const telemetry = emit({
       status: memories.length > 0 ? 'matched' : 'empty',
@@ -381,6 +535,7 @@ export async function retrieveRelevantMemory(
       dbFailures,
       selectedIds,
       similarities,
+      ...(usedReranking ? { rerankScores } : {}),
       empty: memories.length === 0,
       timedOut: false,
     });
