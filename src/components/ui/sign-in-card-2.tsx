@@ -71,13 +71,14 @@ export function Component({
   const rotateX = useTransform(mouseY, [-300, 300], [6, -6]);
   const rotateY = useTransform(mouseX, [-300, 300], [-6, 6]);
 
-  const handleMouseMove = (e: React.MouseEvent) => {
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse' && e.buttons === 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     mouseX.set(e.clientX - rect.left - rect.width / 2);
     mouseY.set(e.clientY - rect.top - rect.height / 2);
   };
 
-  const handleMouseLeave = () => {
+  const resetTilt = () => {
     mouseX.set(0);
     mouseY.set(0);
   };
@@ -119,8 +120,12 @@ export function Component({
         <motion.div
           className="relative"
           style={{ rotateX, rotateY }}
-          onMouseMove={handleMouseMove}
-          onMouseLeave={handleMouseLeave}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={resetTilt}
+          onPointerUp={resetTilt}
+          onPointerCancel={resetTilt}
+          onTouchEnd={resetTilt}
+          onTouchCancel={resetTilt}
         >
           {/* Translucent Pitch Dark LiquidGlass Card */}
           <LiquidGlass
