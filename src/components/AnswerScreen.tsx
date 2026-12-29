@@ -112,7 +112,7 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
       <div className="w-full max-w-4xl min-w-0 my-auto z-10 space-y-4 sm:space-y-6 flex flex-col items-center">
         {/* Animated AI Orb Video Container */}
         <div
-          className="relative w-24 h-24 sm:w-56 sm:h-56 flex items-center justify-center pointer-events-none select-none my-1 sm:my-2 overflow-hidden shrink-0"
+          className="relative w-40 h-40 sm:w-56 sm:h-56 flex items-center justify-center pointer-events-none select-none my-1 sm:my-2 overflow-hidden shrink-0"
           style={{
             WebkitMaskImage: 'radial-gradient(circle at center, rgba(0,0,0,1) 50%, rgba(0,0,0,0.85) 70%, rgba(0,0,0,0) 86%)',
             maskImage: 'radial-gradient(circle at center, rgba(0,0,0,1) 50%, rgba(0,0,0,0.85) 70%, rgba(0,0,0,0) 86%)',
