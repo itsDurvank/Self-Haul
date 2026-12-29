@@ -88,7 +88,7 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
       />
 
       {/* Content */}
-      <div className="relative z-10 w-full h-full flex items-center justify-center">
+      <div className="relative z-10 w-full h-full min-h-0 flex items-center justify-center">
         {children}
       </div>
     </Element>

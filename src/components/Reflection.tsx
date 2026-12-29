@@ -39,7 +39,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
   const [keyboardViewport, setKeyboardViewport] = useState<{ top: number; height: number } | null>(null);
 
   React.useEffect(() => {
-    if (!insightModalOpen || typeof window === 'undefined' || !window.visualViewport) {
+    if (!insightModalOpen || typeof window === 'undefined') {
       setKeyboardViewport(null);
       return;
     }
@@ -47,28 +47,51 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
     const vv = window.visualViewport;
     const isMobileWidth = () => window.innerWidth < 640;
 
+    // Lock body scroll while the mobile modal is open so iOS doesn't drift the backdrop.
+    const prevBodyOverflow = document.body.style.overflow;
+    if (isMobileWidth()) {
+      document.body.style.overflow = 'hidden';
+    }
+
+    const timers: number[] = [];
     const updateViewport = () => {
-      if (!isMobileWidth()) {
+      if (!isMobileWidth() || !vv) {
         setKeyboardViewport(null);
         return;
       }
       const heightDiff = window.innerHeight - vv.height;
       if (heightDiff > 80) {
-        setKeyboardViewport({ top: vv.offsetTop, height: vv.height });
+        setKeyboardViewport({
+          top: Math.max(0, Math.round(vv.offsetTop)),
+          height: Math.max(200, Math.round(vv.height)),
+        });
       } else {
         setKeyboardViewport(null);
       }
     };
 
+    const scheduleUpdate = () => {
+      updateViewport();
+      [60, 180, 320, 500].forEach((delay) => {
+        timers.push(window.setTimeout(updateViewport, delay));
+      });
+    };
+
     updateViewport();
-    vv.addEventListener('resize', updateViewport);
-    vv.addEventListener('scroll', updateViewport);
+    vv?.addEventListener('resize', updateViewport);
+    vv?.addEventListener('scroll', updateViewport);
     window.addEventListener('resize', updateViewport);
+    window.addEventListener('focusin', scheduleUpdate);
+    window.addEventListener('focusout', scheduleUpdate);
 
     return () => {
-      vv.removeEventListener('resize', updateViewport);
-      vv.removeEventListener('scroll', updateViewport);
+      timers.forEach((id) => window.clearTimeout(id));
+      vv?.removeEventListener('resize', updateViewport);
+      vv?.removeEventListener('scroll', updateViewport);
       window.removeEventListener('resize', updateViewport);
+      window.removeEventListener('focusin', scheduleUpdate);
+      window.removeEventListener('focusout', scheduleUpdate);
+      document.body.style.overflow = prevBodyOverflow;
       setKeyboardViewport(null);
     };
   }, [insightModalOpen]);
@@ -460,8 +483,8 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.92, opacity: 0, y: 20 }}
               transition={{ duration: 0.3 }}
-              className={`w-full max-w-2xl flex flex-col sm:max-h-[90dvh] ${
-                keyboardViewport ? 'max-h-full h-full' : 'max-h-[90dvh]'
+              className={`w-full max-w-2xl min-h-0 flex flex-col sm:max-h-[90dvh] sm:h-auto ${
+                keyboardViewport ? 'h-full max-h-full' : 'max-h-[90dvh]'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
@@ -471,16 +494,16 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
                 borderRadius={keyboardViewport ? 22 : 28}
                 displacementScale={35}
                 elasticity={0.2}
-                padding={keyboardViewport ? '14px 16px' : '24px 24px'}
+                padding={keyboardViewport ? '12px 14px' : '24px 24px'}
                 style={{
                   background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%)',
                   boxShadow: 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.3), 0 35px 90px rgba(0, 0, 0, 0.95)',
                 }}
-                className={`w-full border border-cyan-500/30 shadow-2xl relative flex flex-col min-h-0 sm:max-h-[90dvh] ${
-                  keyboardViewport ? 'max-h-full h-full' : 'max-h-[90dvh]'
+                className={`w-full min-h-0 border border-cyan-500/30 shadow-2xl relative flex flex-col sm:max-h-[90dvh] sm:flex-initial ${
+                  keyboardViewport ? 'flex-1 max-h-full' : 'max-h-[90dvh]'
                 }`}
               >
-                <div className="flex flex-col h-full min-h-0 space-y-3 sm:space-y-4 text-left overflow-hidden">
+                <div className="flex flex-col w-full h-full min-h-0 space-y-3 sm:space-y-4 text-left overflow-hidden">
                   {/* Modal Header */}
                   <div className="flex items-center justify-between border-b border-white/15 pb-3 shrink-0">
                     <div className="flex items-center gap-2 text-xs tracking-[0.25em] uppercase text-zinc-200 font-mono bg-black/60 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/10 shadow-lg">
@@ -512,7 +535,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
                       {/* Scrollable reflection and chat */}
                       <div
                         ref={chatScrollRef}
-                        className={`flex-1 min-h-0 overflow-y-auto space-y-4 pr-1 pb-2 custom-scrollbar sm:max-h-[62dvh] ${
+                        className={`flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1 pb-2 custom-scrollbar sm:max-h-[62dvh] ${
                           keyboardViewport ? '' : 'max-h-[58dvh]'
                         }`}
                       >
@@ -579,7 +602,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
                           onChange={(e) => setChatInput(e.target.value)}
                           placeholder="Ask a follow-up…"
                           disabled={isSendingChat}
-                          className="flex-1 px-4 py-2.5 rounded-xl bg-black/50 border border-white/15 focus:border-cyan-400/60 text-white placeholder-zinc-400 text-base sm:text-sm font-sans focus:outline-none transition-colors"
+                          className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-black/50 border border-white/15 focus:border-cyan-400/60 text-white placeholder-zinc-400 text-base sm:text-sm font-sans focus:outline-none transition-colors"
                         />
                         <button
                           type="submit"
