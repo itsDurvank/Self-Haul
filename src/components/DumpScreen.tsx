@@ -250,15 +250,26 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
       </div>
 
       {/* Top Bar / Counter & LOWER-SELF Projection */}
-      <div className="w-full max-w-2xl flex items-center justify-between pt-2 z-10">
+      <div className="w-full max-w-2xl flex items-center justify-end sm:justify-between gap-2 pl-12 pr-12 sm:pl-0 sm:pr-0 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-2 z-10">
         {/* Left Side: THE VOID Title */}
         <div className="hidden sm:flex items-center gap-2 text-xs font-mono font-semibold tracking-widest text-zinc-300 uppercase">
           <Sparkles className="w-3.5 h-3.5 text-zinc-300" />
           <span>THE VOID</span>
         </div>
 
-        {/* Top-Right LOWER-SELF Projection */}
-        <div className="flex items-center gap-2 sm:gap-3 ml-auto">
+        {/* Top-Right Question Counter + LOWER-SELF Projection */}
+        <div className="flex items-center gap-1.5 sm:gap-3">
+          <LiquidGlass
+            aberrationIntensity={1.5}
+            blurAmount={0.06}
+            borderRadius={100}
+            displacementScale={30}
+            elasticity={0.2}
+            padding="6px 10px"
+            className="flex items-center gap-1.5 text-[10px] sm:text-xs font-mono font-semibold text-zinc-200 whitespace-nowrap"
+          >
+            <span>{questionCount}<span className="hidden sm:inline"> {questionCount === 1 ? 'QUESTION' : 'QUESTIONS'}</span><span className="sm:hidden"> Q</span></span>
+          </LiquidGlass>
 
           <LiquidGlass
             aberrationIntensity={1.8}
@@ -266,35 +277,20 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
             borderRadius={100}
             displacementScale={30}
             elasticity={0.2}
-            padding="6px 16px"
+            padding="6px 12px"
             glowOnHoverOnly={true}
             style={{
               background: 'radial-gradient(circle at 50% 0%, rgba(130, 0, 0, 0.95) 0%, rgba(45, 0, 0, 0.98) 100%)',
               boxShadow: 'inset 0 1px 1px rgba(248, 113, 113, 0.35), 0 0 15px rgba(130, 0, 0, 0.6)',
             }}
-            className="text-xs font-mono font-semibold tracking-[0.2em] text-red-100 border border-red-800/80"
+            className="text-[10px] sm:text-xs font-mono font-semibold tracking-[0.12em] sm:tracking-[0.2em] text-red-100 border border-red-800/80 whitespace-nowrap"
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse shadow-[0_0_8px_#dc2626] shrink-0" />
               <span>LOWER-SELF</span>
             </div>
           </LiquidGlass>
         </div>
-      </div>
-
-      {/* Question Counter Badge wrapped in LiquidGlass */}
-      <div className="fixed top-[max(1.25rem,env(safe-area-inset-top))] right-[4.25rem] sm:top-6 sm:right-[76px] z-50">
-        <LiquidGlass
-          aberrationIntensity={1.5}
-          blurAmount={0.06}
-          borderRadius={100}
-          displacementScale={30}
-          elasticity={0.2}
-          padding="6px 12px"
-          className="flex items-center gap-2 text-[11px] sm:text-xs font-mono font-semibold text-zinc-200 whitespace-nowrap"
-        >
-          <span>{questionCount} {questionCount === 1 ? 'QUESTION' : 'QUESTIONS'}</span>
-        </LiquidGlass>
       </div>
 
       {/* Breathing Pause Overlay */}

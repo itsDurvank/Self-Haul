@@ -65,7 +65,7 @@ export const Landing: React.FC<LandingProps> = ({ onEnter }) => {
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 1.2, delay: 0.2 }}
-          className="text-5xl sm:text-7xl tracking-[0.25em] font-serif font-light text-transparent bg-clip-text bg-gradient-to-b from-white via-zinc-100 to-zinc-400 uppercase drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)]"
+          className="text-3xl sm:text-7xl tracking-[0.14em] sm:tracking-[0.25em] whitespace-nowrap font-serif font-light text-transparent bg-clip-text bg-gradient-to-b from-white via-zinc-100 to-zinc-300 uppercase drop-shadow-[0_4px_24px_rgba(0,0,0,0.95)]"
         >
           SELF-HAUL
         </motion.h1>
@@ -102,7 +102,8 @@ export const Landing: React.FC<LandingProps> = ({ onEnter }) => {
           <span>Enter the Space</span>
         </LiquidGlass>
         <p className="text-xs text-zinc-300 font-mono tracking-wider drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] pr-2">
-          Press [ ENTER ] or tap to begin
+          <span className="hidden sm:inline">Press [ ENTER ] or tap to begin</span>
+          <span className="sm:hidden">Tap to begin</span>
         </p>
       </motion.div>
 

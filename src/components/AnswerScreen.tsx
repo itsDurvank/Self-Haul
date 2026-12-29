@@ -67,21 +67,21 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-zinc-800/10 rounded-full blur-[200px] pointer-events-none z-0" />
 
       {/* Top Bar Progress */}
-      <div className="w-full max-w-2xl flex flex-wrap items-center justify-between gap-2 z-10">
-        <div className="flex items-center gap-2 text-[11px] sm:text-xs font-mono font-semibold tracking-wider sm:tracking-widest text-zinc-300 uppercase">
+      <div className="w-full max-w-2xl flex items-center justify-between gap-2 pr-12 sm:pr-14 z-10">
+        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-mono font-semibold tracking-wider sm:tracking-widest text-zinc-300 uppercase shrink-0">
           <Sparkles className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
           <span>{handoff ? 'SELF-HAUL' : <><span className="sm:hidden">ADVICE</span><span className="hidden sm:inline">WHAT WOULD YOU TELL THEM?</span></>}</span>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           <LiquidGlass
             aberrationIntensity={1.5}
             blurAmount={0.06}
             borderRadius={100}
             displacementScale={30}
             elasticity={0.2}
-            padding="6px 14px"
-            className="flex items-center gap-2 text-xs font-mono font-semibold text-zinc-200"
+            padding="6px 10px"
+            className="flex items-center gap-1 text-[11px] sm:text-xs font-mono font-semibold text-zinc-200 whitespace-nowrap"
           >
             <span>{currentIndex + 1} / {totalQuestions}</span>
           </LiquidGlass>
@@ -93,14 +93,14 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
             borderRadius={100}
             displacementScale={30}
             elasticity={0.2}
-            padding="6px 16px"
+            padding="6px 11px"
             style={{
               background: 'radial-gradient(circle at 50% 0%, rgba(0, 180, 255, 0.35) 0%, rgba(2, 45, 90, 0.85) 100%)',
               boxShadow: 'inset 0 1px 1px rgba(125, 211, 252, 0.5), 0 0 15px rgba(0, 180, 255, 0.3)',
             }}
-            className="text-xs font-mono font-semibold tracking-[0.2em] text-cyan-100 border border-cyan-400/50"
+            className="text-[10px] sm:text-xs font-mono font-semibold tracking-[0.1em] sm:tracking-[0.2em] text-cyan-100 border border-cyan-400/50 whitespace-nowrap"
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_8px_#00f0ff] shrink-0" />
               <span>HIGHER-SELF</span>
             </div>
@@ -109,10 +109,10 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
       </div>
 
       {/* Center Question & Textarea Area */}
-      <div className="w-full max-w-4xl my-auto z-10 space-y-6 flex flex-col items-center">
+      <div className="w-full max-w-4xl min-w-0 my-auto z-10 space-y-4 sm:space-y-6 flex flex-col items-center">
         {/* Animated AI Orb Video Container */}
         <div
-          className="relative w-32 h-32 sm:w-56 sm:h-56 flex items-center justify-center pointer-events-none select-none my-1 sm:my-2 overflow-hidden"
+          className="relative w-24 h-24 sm:w-56 sm:h-56 flex items-center justify-center pointer-events-none select-none my-1 sm:my-2 overflow-hidden shrink-0"
           style={{
             WebkitMaskImage: 'radial-gradient(circle at center, rgba(0,0,0,1) 50%, rgba(0,0,0,0.85) 70%, rgba(0,0,0,0) 86%)',
             maskImage: 'radial-gradient(circle at center, rgba(0,0,0,1) 50%, rgba(0,0,0,0.85) 70%, rgba(0,0,0,0) 86%)',
@@ -153,12 +153,12 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
                   ? 'max-w-2xl text-xl sm:text-3xl leading-relaxed'
                   : 'max-w-3xl text-lg sm:text-2xl leading-relaxed';
               return (
-                <div className={`mx-auto flex flex-col items-center space-y-4 px-2 sm:px-6 ${storyClass}`}>
-                  <h2 className="font-serif font-light text-zinc-100 [text-wrap:balance] drop-shadow-[0_0_20px_rgba(255,255,255,0.2)]">
+                <div className={`mx-auto flex w-full min-w-0 flex-col items-center space-y-3 sm:space-y-4 px-2 sm:px-6 ${storyClass}`}>
+                  <h2 className="w-full font-serif font-light text-zinc-100 [text-wrap:balance] [overflow-wrap:anywhere] drop-shadow-[0_0_20px_rgba(255,255,255,0.2)]">
                     &ldquo;{story}&rdquo;
                   </h2>
                   {closingQuestion && (
-                    <p className="font-serif font-light italic text-base sm:text-xl text-zinc-100 [text-wrap:balance] drop-shadow-[0_0_20px_rgba(255,255,255,0.2)]">
+                    <p className="w-full font-serif font-light italic text-base sm:text-xl text-zinc-100 [text-wrap:balance] [overflow-wrap:anywhere] drop-shadow-[0_0_20px_rgba(255,255,255,0.2)]">
                       {closingQuestion}
                     </p>
                   )}
@@ -200,9 +200,9 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
                 onKeyDown={handleKeyDown}
-                rows={5}
+                rows={3}
                 placeholder="Write what you’d tell them…"
-                className="w-full p-5 rounded-[20px] bg-transparent text-zinc-100 placeholder-zinc-400 font-sans text-base sm:text-lg focus:outline-none resize-none leading-relaxed"
+                className="w-full p-4 sm:p-5 rounded-[20px] bg-transparent text-zinc-100 placeholder-zinc-400 font-sans text-base sm:text-lg focus:outline-none resize-none leading-relaxed"
               />
             </LiquidGlass>
           )}

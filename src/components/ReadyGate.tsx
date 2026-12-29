@@ -244,7 +244,7 @@ export const ReadyGate: React.FC<ReadyGateProps> = ({
       </motion.div>
 
       {/* Bottom Quiet Note */}
-      <div className="text-xs text-zinc-400 font-mono text-center tracking-wider font-medium z-10">
+      <div className="text-[11px] sm:text-xs text-zinc-300 font-mono text-center tracking-wide sm:tracking-wider font-medium z-10 px-6 pb-2 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
         Your questions will return in shuffled order.
       </div>
     </div>
