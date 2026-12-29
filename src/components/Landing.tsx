@@ -33,7 +33,7 @@ export const Landing: React.FC<LandingProps> = ({ onEnter }) => {
   };
 
   return (
-    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-between p-6 sm:p-12 bg-[#030306] text-zinc-200 overflow-hidden select-none">
+    <div className="relative h-[100dvh] w-full flex flex-col items-center justify-between p-6 sm:p-12 bg-[#030306] text-zinc-200 overflow-hidden overscroll-none touch-none select-none">
       {/* Liquid Chrome Background Layer from React Bits */}
       <div className="absolute inset-0 z-0 opacity-80 pointer-events-auto">
         <LiquidChrome
@@ -87,7 +87,7 @@ export const Landing: React.FC<LandingProps> = ({ onEnter }) => {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 1, delay: 0.8 }}
-        className="fixed bottom-6 right-6 sm:bottom-10 sm:right-10 z-20 flex flex-col items-end space-y-2 pointer-events-auto"
+        className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-6 sm:bottom-10 sm:right-10 z-20 flex flex-col items-end space-y-2 pointer-events-auto"
       >
         <LiquidGlass
           aberrationIntensity={1.5}

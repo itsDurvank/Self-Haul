@@ -118,7 +118,7 @@ export const LiquidChrome: React.FC<LiquidChromeProps> = ({
       mouseUniform[1] = y;
     }
 
-    function handleTouchMove(event: TouchEvent) {
+    function updateTouch(event: TouchEvent) {
       if (!container || event.touches.length === 0) return;
       const touch = event.touches[0];
       const rect = container.getBoundingClientRect();
@@ -129,9 +129,14 @@ export const LiquidChrome: React.FC<LiquidChromeProps> = ({
       mouseUniform[1] = y;
     }
 
+    function handleTouchMove(event: TouchEvent) {
+      updateTouch(event);
+    }
+
     if (interactive) {
       window.addEventListener('mousemove', handleMouseMove);
-      window.addEventListener('touchmove', handleTouchMove);
+      window.addEventListener('touchstart', updateTouch, { passive: true });
+      window.addEventListener('touchmove', handleTouchMove, { passive: true });
     }
 
     let animationId: number;
@@ -149,6 +154,7 @@ export const LiquidChrome: React.FC<LiquidChromeProps> = ({
       window.removeEventListener('resize', resize);
       if (interactive) {
         window.removeEventListener('mousemove', handleMouseMove);
+        window.removeEventListener('touchstart', updateTouch);
         window.removeEventListener('touchmove', handleTouchMove);
       }
       if (gl.canvas && gl.canvas.parentElement) {
