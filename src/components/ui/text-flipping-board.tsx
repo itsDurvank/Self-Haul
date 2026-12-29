@@ -9,10 +9,10 @@ const FLAP_CHARS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$()-+&=;:'\"%,./?°"
 const BOARD_ROWS = 6;
 const BOARD_COLS = 22;
 
-const BASE_COL_DELAY = 30;
-const BASE_ROW_DELAY = 20;
-const BASE_STEP_MS = 55;
-const BASE_FLIP_S = 0.35;
+const BASE_COL_DELAY = 28;
+const BASE_ROW_DELAY = 22;
+const BASE_STEP_MS = 75;
+const BASE_FLIP_S = 0.28;
 const BASE_TOTAL_S =
   ((BOARD_COLS - 1) * BASE_COL_DELAY +
     (BOARD_ROWS - 1) * BASE_ROW_DELAY +
@@ -51,7 +51,11 @@ const flapHalf = "absolute inset-x-0 h-[calc(50%-0.5px)] overflow-hidden";
 
 const FlapCell = React.memo(function FlapCell() {
   return (
-    <div data-flap-cell className="relative flex aspect-[3/5] flex-col overflow-hidden rounded-[3px] border border-[#23232c] bg-[#141417] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] select-none">
+    <div
+      data-flap-cell
+      className="relative flex aspect-[3/5] flex-col overflow-hidden rounded-[3px] border border-[#23232c] bg-[#141417] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] select-none"
+      style={{ contain: "layout style paint" }}
+    >
       <div className="relative flex-1 perspective-dramatic transform-3d">
         <div className="absolute inset-y-0 inset-x-0 z-40 pointer-events-none flex items-center justify-between px-[0.5px]">
           <div className="h-1.5 w-[2px] rounded-r-sm bg-[#0a0a0c]" />
@@ -62,19 +66,12 @@ const FlapCell = React.memo(function FlapCell() {
         </div>
         <div data-flap-panel className={cn(flapHalf, "bottom-0 rounded-b-[2px] bg-[#141417]")}>
           <div data-flap-letter className={cn(textClass, "bottom-0 h-[200%] text-white")} style={CELL_TEXT_STYLE}>{"\u00A0"}</div>
-          <div className="absolute inset-x-0 bottom-[2px] flex flex-col gap-[2px] px-1 opacity-25 pointer-events-none">
-            <div className="h-[0.5px] w-full bg-black" />
-            <div className="h-[0.5px] w-full bg-black" />
-          </div>
-          <div data-flap-animation className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.7),transparent_60%)] opacity-0" />
         </div>
-        <div data-flap-panel data-flap-animation className={cn(flapHalf, "invisible top-0 z-10 origin-bottom rounded-t-[2px] backface-hidden transform-3d bg-[#1a1a1f]")}>
+        <div data-flap-panel data-flap-animation className={cn(flapHalf, "invisible top-0 z-10 origin-bottom rounded-t-[2px] backface-hidden bg-[#1a1a1f]")}>
           <div data-flap-letter className={cn(textClass, "top-0 h-[200%] text-white")} style={CELL_TEXT_STYLE}>{"\u00A0"}</div>
-          <div data-flap-animation className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,transparent,rgba(0,0,0,0.85))] opacity-0" />
         </div>
-        <div data-flap-panel data-flap-animation className={cn(flapHalf, "invisible bottom-0 z-10 origin-top rounded-b-[2px] backface-hidden transform-3d bg-[#141417]")}>
+        <div data-flap-panel data-flap-animation className={cn(flapHalf, "invisible bottom-0 z-10 origin-top rounded-b-[2px] backface-hidden bg-[#141417]")}>
           <div data-flap-letter className={cn(textClass, "bottom-0 h-[200%] text-white")} style={CELL_TEXT_STYLE}>{"\u00A0"}</div>
-          <div data-flap-animation className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,transparent,rgba(0,0,0,0.6))] opacity-0" />
         </div>
         <div className="pointer-events-none absolute inset-x-0 top-1/2 z-30 h-[1.5px] -translate-y-[0.75px] bg-[#070709] shadow-[0_0.5px_0_rgba(255,255,255,0.06)]" />
       </div>
@@ -83,22 +80,19 @@ const FlapCell = React.memo(function FlapCell() {
 });
 
 function createFlapAnimations(element: HTMLElement, duration: number) {
-  const [castShadow, top, topShade, bottom, bottomShade] =
+  const [top, bottom] =
     element.querySelectorAll<HTMLElement>("[data-flap-animation]");
   const bottomDuration = duration * 0.85;
-  const delay = duration * 0.45;
+  const delay = duration * 0.42;
   return [
-    new KeyframeEffect(castShadow, [{ opacity: 0.6 }, { opacity: 0 }], { duration: duration * 1.2, easing: "ease-out" }),
     new KeyframeEffect(top, [
       { transform: "rotateX(0deg)", visibility: "visible" },
-      { transform: "rotateX(-100deg)", visibility: "visible" },
+      { transform: "rotateX(-95deg)", visibility: "visible" },
     ], { duration, easing: "cubic-bezier(0.55, 0.055, 0.675, 0.19)" }),
-    new KeyframeEffect(topShade, [{ opacity: 0 }, { opacity: 0.8 }], { duration }),
     new KeyframeEffect(bottom, [
       { transform: "rotateX(90deg)", visibility: "visible" },
       { transform: "rotateX(0deg)", visibility: "visible" },
     ], { duration: bottomDuration, delay, easing: "cubic-bezier(0.33, 1.55, 0.64, 1)" }),
-    new KeyframeEffect(bottomShade, [{ opacity: 0.5 }, { opacity: 0 }], { duration: bottomDuration, delay }),
   ].map((effect) => new Animation(effect, document.timeline));
 }
 
@@ -116,7 +110,7 @@ function animateBoard(grid: HTMLDivElement, board: string[][], colDelay: number,
     return [{
       element, panels, letters, target, current,
       delay: rowIndex * rowDelay + colIndex * colDelay,
-      totalSteps: target === " " ? 6 + Math.floor(Math.random() * 6) : 20 + Math.floor(Math.random() * 10),
+      totalSteps: target === " " ? 2 + Math.floor(Math.random() * 2) : 8 + Math.floor(Math.random() * 5),
       step: 0,
       accent: ACCENT_COLORS[Number(element.dataset.accent)] ?? null,
       animations: [] as Animation[],
@@ -300,6 +294,11 @@ export function TextFlippingBoard({
     if (gridRef.current) return animateBoard(gridRef.current, board, colDelay, rowDelay, stepMs, flipDur * 1000);
   }, [board, colDelay, rowDelay, stepMs, flipDur]);
 
+  const staticCells = useMemo(
+    () => Array.from({ length: BOARD_ROWS * BOARD_COLS }, (_, idx) => <FlapCell key={idx} />),
+    []
+  );
+
   return (
     <div
       className={cn(
@@ -312,7 +311,7 @@ export function TextFlippingBoard({
         className="grid gap-[2px] sm:gap-[3px]"
         style={{ gridTemplateColumns: `repeat(${BOARD_COLS}, 1fr)` }}
       >
-        {board.map((row, r) => row.map((_, c) => <FlapCell key={`${r}-${c}`} />))}
+        {staticCells}
       </div>
     </div>
   );
