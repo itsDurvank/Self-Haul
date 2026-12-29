@@ -203,9 +203,16 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
                 onKeyDown={handleKeyDown}
+                onFocus={() => {
+                  if (typeof window !== 'undefined' && !window.matchMedia('(pointer: fine)').matches) {
+                    setTimeout(() => {
+                      textareaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }, 280);
+                  }
+                }}
                 rows={3}
                 placeholder="Write what you’d tell them…"
-                className="w-full p-4 sm:p-5 rounded-[20px] bg-transparent text-zinc-100 placeholder-zinc-400 font-sans text-base sm:text-lg focus:outline-none resize-none leading-relaxed"
+                className="w-full p-4 sm:p-5 rounded-[20px] bg-transparent text-zinc-100 placeholder-zinc-400 font-sans text-base sm:text-lg focus:outline-none resize-none leading-relaxed scroll-mb-24"
               />
             </LiquidGlass>
           )}
