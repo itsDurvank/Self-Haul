@@ -83,6 +83,10 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
   const overLimit = entryLength > MAX_ENTRY_LENGTH;
 
   useEffect(() => {
+    // Only auto-focus on pointer devices so mobile keyboards don't jump-scroll on load.
+    if (typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches) {
+      textareaRef.current?.focus();
+    }
     return () => {
       if (animTimeoutRef.current) {
         clearTimeout(animTimeoutRef.current);
@@ -398,7 +402,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
       </div>
 
       {/* Bottom Central Type Bar */}
-      <div className="relative z-20 flex w-full max-w-xl flex-col items-center space-y-3 pb-20 sm:pb-24 lg:pb-4">
+      <div className="relative z-20 flex w-full max-w-xl flex-col items-center space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:pb-4">
         {/* White Proceed Button positioned cleanly above the text bar */}
         <AnimatePresence>
           {questionCount > 0 && (
@@ -468,7 +472,6 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
                 aria-invalid={overLimit}
                 aria-describedby={overLimit ? 'doubt-length-error' : undefined}
                 className="min-h-[58px] max-h-[min(42dvh,22rem)] min-w-0 flex-1 resize-none overflow-y-auto whitespace-pre-wrap rounded-[20px] bg-transparent px-4 py-4 font-sans text-base leading-relaxed tracking-wide text-zinc-100 placeholder-zinc-400 focus:outline-none custom-scrollbar [overflow-wrap:anywhere] sm:text-lg"
-                autoFocus
               />
               <motion.button
                 whileHover={{ scale: 1.1, rotate: 5 }}
@@ -488,10 +491,63 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
             </p>
           )}
         </form>
+
+        {/* Mobile action row in normal flow so iOS keyboard never pushes buttons over the textarea */}
+        <div className="flex w-full items-center justify-between pt-1 lg:hidden">
+          <LiquidGlass
+            aberrationIntensity={1.5}
+            blurAmount={0.06}
+            borderRadius={999}
+            displacementScale={30}
+            elasticity={0.25}
+            padding="12px"
+            onClick={() => {
+              soundEngine.playButtonClickSound();
+              if (onGoHome) onGoHome();
+            }}
+            className="flex items-center justify-center text-zinc-200 hover:text-white cursor-pointer transition-all duration-300 focus:outline-none border border-white/20 hover:border-white/50 shadow-2xl"
+            title="Return to Home"
+          >
+            <ArrowLeft className="w-5 h-5 text-zinc-100" />
+          </LiquidGlass>
+
+          <motion.div
+            whileHover={{ scale: 1.04, y: -2 }}
+            whileTap={{ scale: 0.93, y: 1 }}
+            transition={{ type: 'spring', stiffness: 450, damping: 20 }}
+            className="relative rounded-full p-[2px] overflow-hidden group shadow-[0_0_22px_rgba(244,114,182,0.4)] cursor-pointer"
+          >
+            <div
+              className="absolute inset-[-160%] animate-border-spin blur-md opacity-80 group-hover:opacity-100 transition-opacity pointer-events-none"
+              style={{
+                background:
+                  'conic-gradient(from 0deg at 50% 50%, #ec4899 0deg, #f43f5e 90deg, transparent 180deg, #fb7185 270deg, #ec4899 360deg)',
+              }}
+            />
+            <div
+              className="absolute inset-[-160%] animate-border-spin pointer-events-none"
+              style={{
+                background:
+                  'conic-gradient(from 0deg at 50% 50%, #f472b6 0deg, #e11d48 90deg, transparent 180deg, #fb7185 270deg, #f472b6 360deg)',
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playBreathingSound();
+                setIsBreathingMode((prev) => !prev);
+              }}
+              className="relative flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#120712]/90 hover:bg-[#1a0b1b]/95 text-pink-200 text-xs font-mono font-semibold tracking-wide transition-all duration-300 backdrop-blur-2xl whitespace-nowrap focus:outline-none shadow-[inset_0_1px_1px_rgba(255,255,255,0.3)]"
+            >
+              <Wind className="w-4 h-4 text-pink-400 animate-pulse" />
+              <span>{isBreathingMode ? 'Resume' : 'Take a Moment'}</span>
+            </button>
+          </motion.div>
+        </div>
       </div>
 
-      {/* Bottom-Right Corner Action: TAKE A MOMENT */}
-      <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 sm:bottom-8 sm:right-8 z-30 flex flex-col items-end gap-3">
+      {/* Desktop Bottom-Right Corner Action: TAKE A MOMENT */}
+      <div className="hidden lg:flex fixed bottom-8 right-8 z-30 flex-col items-end gap-3">
         {/* Take a Moment Button with Soothing Rotating Pink Border Beam */}
         <motion.div
           whileHover={{ scale: 1.04, y: -2 }}
@@ -532,14 +588,14 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
         </motion.div>
       </div>
 
-      {/* Bottom-Left Corner Home Action Button wrapped in LiquidGlass */}
+      {/* Desktop Bottom-Left Corner Home Action Button wrapped in LiquidGlass */}
       <motion.div
         initial={{ opacity: 0, scale: 0.9, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         whileHover={{ scale: 1.05, y: -2 }}
         whileTap={{ scale: 0.93, y: 1 }}
         transition={{ type: 'spring', stiffness: 450, damping: 20 }}
-        className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-4 sm:bottom-8 sm:left-8 z-30 pointer-events-auto"
+        className="hidden lg:block fixed bottom-8 left-8 z-30 pointer-events-auto"
       >
         <LiquidGlass
           aberrationIntensity={1.5}
