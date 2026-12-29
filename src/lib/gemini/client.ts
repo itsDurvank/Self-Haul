@@ -819,7 +819,7 @@ const OPENING_REFLECTION_INSTRUCTION = `Mode: opening reflection.
 - When dated past entries ("relevantPastEntries") reveal a real recurring pattern or real growth, connect them plainly. Distinguish across-session change in their own doubts from within-session fictional advice deltas.
 - Grief, genuine harm, or legitimate injustice: respond with warmth and steadiness; don't force dysfunction. Healthy thinking: recognize it plainly and warmly; don't invent problems.
 - Close with 1–2 simple, helpful steps that fit the moment — grounding (taking a few slow breaths, writing the worry or options down), separating facts from fear, or one concrete action inside their control.
-- Word-count guide (flexible, never cut accuracy or warmth): ~120–240 words ordinarily; ~150–350 words if needed for multiple patterns or history; ~60–150 words for healthy thinking.`;
+- Word-count guide (flexible, never cut accuracy or warmth): ~80–120 words ordinarily; ~120–180 words for multiple patterns; ~150–220 words for recurring history; ~60–100 words for healthy thinking.`;
 
 const CHAT_REPLY_INSTRUCTION = `Mode: follow-up chat.
 - Talk like a real, ongoing back-and-forth conversation — respond directly to what the user JUST said, not the original ritual.
