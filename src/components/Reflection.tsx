@@ -36,6 +36,42 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
   const [chatError, setChatError] = useState('');
   const [isSendingChat, setIsSendingChat] = useState(false);
   const chatScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const [keyboardViewport, setKeyboardViewport] = useState<{ top: number; height: number } | null>(null);
+
+  React.useEffect(() => {
+    if (!insightModalOpen || typeof window === 'undefined' || !window.visualViewport) {
+      setKeyboardViewport(null);
+      return;
+    }
+
+    const vv = window.visualViewport;
+    const isMobileWidth = () => window.innerWidth < 640;
+
+    const updateViewport = () => {
+      if (!isMobileWidth()) {
+        setKeyboardViewport(null);
+        return;
+      }
+      const heightDiff = window.innerHeight - vv.height;
+      if (heightDiff > 80) {
+        setKeyboardViewport({ top: vv.offsetTop, height: vv.height });
+      } else {
+        setKeyboardViewport(null);
+      }
+    };
+
+    updateViewport();
+    vv.addEventListener('resize', updateViewport);
+    vv.addEventListener('scroll', updateViewport);
+    window.addEventListener('resize', updateViewport);
+
+    return () => {
+      vv.removeEventListener('resize', updateViewport);
+      vv.removeEventListener('scroll', updateViewport);
+      window.removeEventListener('resize', updateViewport);
+      setKeyboardViewport(null);
+    };
+  }, [insightModalOpen]);
 
   const scrollToBottom = () => {
     setTimeout(() => {
@@ -44,6 +80,12 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
       }
     }, 50);
   };
+
+  React.useEffect(() => {
+    if (keyboardViewport && chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [keyboardViewport]);
 
   const handleRequestInsight = async () => {
     soundEngine.playButtonClickSound();
@@ -403,7 +445,14 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-2xl flex items-center justify-center p-3 sm:p-6"
+            style={
+              keyboardViewport
+                ? { top: keyboardViewport.top, height: keyboardViewport.height, bottom: 'auto' }
+                : undefined
+            }
+            className={`fixed inset-x-0 top-0 z-50 bg-black/85 backdrop-blur-2xl flex justify-center sm:inset-0 sm:items-center sm:p-6 ${
+              keyboardViewport ? 'items-end p-2' : 'bottom-0 items-center p-3'
+            }`}
             onClick={() => setInsightModalOpen(false)}
           >
             <motion.div
@@ -411,23 +460,27 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.92, opacity: 0, y: 20 }}
               transition={{ duration: 0.3 }}
-              className="w-full max-w-2xl max-h-[90dvh] flex flex-col"
+              className={`w-full max-w-2xl flex flex-col sm:max-h-[90dvh] ${
+                keyboardViewport ? 'max-h-full h-full' : 'max-h-[90dvh]'
+              }`}
               onClick={(e) => e.stopPropagation()}
             >
               <LiquidGlass
                 aberrationIntensity={1.8}
                 blurAmount={0.1}
-                borderRadius={28}
+                borderRadius={keyboardViewport ? 22 : 28}
                 displacementScale={35}
                 elasticity={0.2}
-                padding="24px 24px"
+                padding={keyboardViewport ? '14px 16px' : '24px 24px'}
                 style={{
                   background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%)',
                   boxShadow: 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.3), 0 35px 90px rgba(0, 0, 0, 0.95)',
                 }}
-                className="w-full border border-cyan-500/30 shadow-2xl relative flex flex-col max-h-[90dvh]"
+                className={`w-full border border-cyan-500/30 shadow-2xl relative flex flex-col min-h-0 sm:max-h-[90dvh] ${
+                  keyboardViewport ? 'max-h-full h-full' : 'max-h-[90dvh]'
+                }`}
               >
-                <div className="flex flex-col h-full space-y-4 text-left overflow-hidden">
+                <div className="flex flex-col h-full min-h-0 space-y-3 sm:space-y-4 text-left overflow-hidden">
                   {/* Modal Header */}
                   <div className="flex items-center justify-between border-b border-white/15 pb-3 shrink-0">
                     <div className="flex items-center gap-2 text-xs tracking-[0.25em] uppercase text-zinc-200 font-mono bg-black/60 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/10 shadow-lg">
@@ -459,7 +512,9 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
                       {/* Scrollable reflection and chat */}
                       <div
                         ref={chatScrollRef}
-                        className="flex-1 overflow-y-auto space-y-4 pr-1 pb-2 custom-scrollbar max-h-[58dvh] sm:max-h-[62dvh]"
+                        className={`flex-1 min-h-0 overflow-y-auto space-y-4 pr-1 pb-2 custom-scrollbar sm:max-h-[62dvh] ${
+                          keyboardViewport ? '' : 'max-h-[58dvh]'
+                        }`}
                       >
                         {/* Opening reflection */}
                         <div className="p-4 sm:p-5 rounded-2xl bg-black/45 border border-cyan-500/25 shadow-inner space-y-2">
