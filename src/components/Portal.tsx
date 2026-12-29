@@ -52,7 +52,7 @@ export const Portal: React.FC<PortalProps> = ({ questions = [], soundOn, onCompl
         preload="auto"
         onEnded={onComplete}
         onError={onComplete}
-        className="w-full h-full object-cover"
+        className="w-full h-full object-contain sm:object-cover"
       >
         <source src="/media/video/transition-video.mp4" type="video/mp4" />
       </video>

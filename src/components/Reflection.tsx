@@ -5,9 +5,8 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'motion/react';
 import { Question } from '@/types/selfhaul';
-import { formatAsText, formatAsMarkdown, downloadFile } from '@/lib/export';
 import { soundEngine } from '@/lib/audio';
-import { Download, Flame, RotateCcw, FileText, Sparkles, ChevronDown, ChevronUp, Send, History } from 'lucide-react';
+import { Flame, RotateCcw, Sparkles, ChevronDown, ChevronUp, Send, History } from 'lucide-react';
 import { LiquidGlass } from '@/components/ui/LiquidGlass';
 
 interface ChatMessage {
@@ -134,18 +133,6 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
   const toggleExpand = (id: string) => {
     soundEngine.playButtonClickSound();
     setExpandedMap((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const handleDownloadTxt = () => {
-    soundEngine.playButtonClickSound();
-    const text = formatAsText(questions);
-    downloadFile(`self-haul-reflection-${Date.now()}.txt`, text, 'text/plain');
-  };
-
-  const handleDownloadMd = () => {
-    soundEngine.playButtonClickSound();
-    const md = formatAsMarkdown(questions);
-    downloadFile(`self-haul-reflection-${Date.now()}.md`, md, 'text/markdown');
   };
 
   const handleBurn = () => {
@@ -314,100 +301,16 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
       </div>
 
       {/* Floating Apple UI Glass Dock Action Bar */}
-      <div className="z-20 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1 w-full flex justify-center">
-        <div className="flex flex-wrap sm:flex-nowrap justify-center items-center gap-2 sm:gap-3 p-2.5 sm:p-2 rounded-3xl sm:rounded-full bg-black/45 backdrop-blur-3xl border border-white/20 shadow-[0_20px_50px_rgba(0,0,0,0.7),inset_0_1px_1px_rgba(255,255,255,0.3)] max-w-[96vw] sm:overflow-x-auto no-scrollbar sm:px-3">
-          {/* AI Insight On-Demand Button */}
-          <LiquidGlass
-            aberrationIntensity={1.8}
-            blurAmount={0.08}
-            borderRadius={100}
-            displacementScale={30}
-            elasticity={0.2}
-            padding="9px 22px"
-            glowOnHoverOnly={true}
-            onClick={handleRequestInsight}
-            style={{
-              background: 'radial-gradient(circle at 50% 0%, rgba(0, 180, 255, 0.4) 0%, rgba(2, 45, 90, 0.85) 100%)',
-              boxShadow: 'inset 0 1px 1px rgba(125, 211, 252, 0.5), 0 0 18px rgba(0, 180, 255, 0.4)',
-            }}
-            className="text-xs font-mono font-semibold tracking-[0.15em] text-cyan-100 border border-cyan-400/50 hover:border-cyan-300 cursor-pointer whitespace-nowrap shrink-0 shadow-md"
-          >
-            <div className="flex items-center gap-3">
-              <Sparkles className="w-3.5 h-3.5 text-cyan-300 animate-pulse shrink-0" />
-              <span className="whitespace-nowrap">AI Insight</span>
-            </div>
-          </LiquidGlass>
-
+      <div className="z-20 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 w-full flex justify-center px-3">
+        <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2 sm:gap-3 p-2.5 sm:p-2 rounded-3xl sm:rounded-full bg-black/45 backdrop-blur-3xl border border-white/20 shadow-[0_20px_50px_rgba(0,0,0,0.7),inset_0_1px_1px_rgba(255,255,255,0.3)] w-full max-w-sm sm:w-auto sm:max-w-none sm:px-3">
+          {/* Mobile top row: New Ritual & Sessions */}
           <LiquidGlass
             aberrationIntensity={1.5}
             blurAmount={0.08}
             borderRadius={100}
             displacementScale={30}
             elasticity={0.25}
-            padding="9px 20px"
-            glowOnHoverOnly={true}
-            onClick={onOpenHistory}
-            style={{
-              background: 'radial-gradient(circle at 50% 0%, rgba(35, 40, 52, 0.75) 0%, rgba(12, 14, 20, 0.85) 100%)',
-              boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.4)',
-            }}
-            className="text-xs font-mono font-semibold text-zinc-200 hover:text-white cursor-pointer transition-all border border-white/20 hover:border-white/50 whitespace-nowrap shrink-0 shadow-md"
-          >
-            <div className="flex items-center gap-3.5 sm:gap-4">
-              <History className="w-3.5 h-3.5 text-white shrink-0" />
-              <span className="whitespace-nowrap text-white">Sessions</span>
-            </div>
-          </LiquidGlass>
-
-          <LiquidGlass
-            aberrationIntensity={1.5}
-            blurAmount={0.08}
-            borderRadius={100}
-            displacementScale={30}
-            elasticity={0.25}
-            padding="9px 20px"
-            glowOnHoverOnly={true}
-            onClick={handleDownloadTxt}
-            style={{
-              background: 'radial-gradient(circle at 50% 0%, rgba(35, 40, 52, 0.75) 0%, rgba(12, 14, 20, 0.85) 100%)',
-              boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.4)',
-            }}
-            className="text-xs font-mono font-semibold text-zinc-200 hover:text-white cursor-pointer transition-all border border-white/20 hover:border-white/50 whitespace-nowrap shrink-0 shadow-md"
-          >
-            <div className="flex items-center gap-3.5 sm:gap-4">
-              <Download className="w-3.5 h-3.5 text-white shrink-0" />
-              <span className="whitespace-nowrap">Download .TXT</span>
-            </div>
-          </LiquidGlass>
-
-          <LiquidGlass
-            aberrationIntensity={1.5}
-            blurAmount={0.08}
-            borderRadius={100}
-            displacementScale={30}
-            elasticity={0.25}
-            padding="9px 20px"
-            glowOnHoverOnly={true}
-            onClick={handleDownloadMd}
-            style={{
-              background: 'radial-gradient(circle at 50% 0%, rgba(35, 40, 52, 0.75) 0%, rgba(12, 14, 20, 0.85) 100%)',
-              boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.4)',
-            }}
-            className="text-xs font-mono font-semibold text-zinc-200 hover:text-white cursor-pointer transition-all border border-white/20 hover:border-white/50 whitespace-nowrap shrink-0 shadow-md"
-          >
-            <div className="flex items-center gap-3.5 sm:gap-4">
-              <FileText className="w-3.5 h-3.5 text-white shrink-0" />
-              <span className="whitespace-nowrap">Download .MD</span>
-            </div>
-          </LiquidGlass>
-
-          <LiquidGlass
-            aberrationIntensity={1.5}
-            blurAmount={0.08}
-            borderRadius={100}
-            displacementScale={30}
-            elasticity={0.25}
-            padding="9px 20px"
+            padding="10px 16px"
             glowOnHoverOnly={true}
             onClick={() => {
               soundEngine.playButtonClickSound();
@@ -417,11 +320,54 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
               background: 'radial-gradient(circle at 50% 0%, rgba(35, 40, 52, 0.75) 0%, rgba(12, 14, 20, 0.85) 100%)',
               boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.4)',
             }}
-            className="text-xs font-mono font-semibold text-zinc-200 hover:text-white cursor-pointer transition-all border border-white/20 hover:border-white/50 whitespace-nowrap shrink-0 shadow-md"
+            className="w-full sm:w-auto justify-center text-xs font-mono font-semibold text-zinc-200 hover:text-white cursor-pointer transition-all border border-white/20 hover:border-white/50 whitespace-nowrap shrink-0 shadow-md sm:order-3"
           >
-            <div className="flex items-center gap-3.5 sm:gap-4">
+            <div className="flex items-center justify-center gap-2.5">
               <RotateCcw className="w-3.5 h-3.5 text-white shrink-0" />
               <span className="whitespace-nowrap">New Ritual</span>
+            </div>
+          </LiquidGlass>
+
+          <LiquidGlass
+            aberrationIntensity={1.5}
+            blurAmount={0.08}
+            borderRadius={100}
+            displacementScale={30}
+            elasticity={0.25}
+            padding="10px 16px"
+            glowOnHoverOnly={true}
+            onClick={onOpenHistory}
+            style={{
+              background: 'radial-gradient(circle at 50% 0%, rgba(35, 40, 52, 0.75) 0%, rgba(12, 14, 20, 0.85) 100%)',
+              boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.4)',
+            }}
+            className="w-full sm:w-auto justify-center text-xs font-mono font-semibold text-zinc-200 hover:text-white cursor-pointer transition-all border border-white/20 hover:border-white/50 whitespace-nowrap shrink-0 shadow-md sm:order-2"
+          >
+            <div className="flex items-center justify-center gap-2.5">
+              <History className="w-3.5 h-3.5 text-white shrink-0" />
+              <span className="whitespace-nowrap text-white">Sessions</span>
+            </div>
+          </LiquidGlass>
+
+          {/* Mobile bottom row: AI Insight & Burn It All */}
+          <LiquidGlass
+            aberrationIntensity={1.8}
+            blurAmount={0.08}
+            borderRadius={100}
+            displacementScale={30}
+            elasticity={0.2}
+            padding="10px 16px"
+            glowOnHoverOnly={true}
+            onClick={handleRequestInsight}
+            style={{
+              background: 'radial-gradient(circle at 50% 0%, rgba(0, 180, 255, 0.4) 0%, rgba(2, 45, 90, 0.85) 100%)',
+              boxShadow: 'inset 0 1px 1px rgba(125, 211, 252, 0.5), 0 0 18px rgba(0, 180, 255, 0.4)',
+            }}
+            className="w-full sm:w-auto justify-center text-xs font-mono font-semibold tracking-[0.12em] text-cyan-100 border border-cyan-400/50 hover:border-cyan-300 cursor-pointer whitespace-nowrap shrink-0 shadow-md sm:order-1"
+          >
+            <div className="flex items-center justify-center gap-2.5">
+              <Sparkles className="w-3.5 h-3.5 text-cyan-300 animate-pulse shrink-0" />
+              <span className="whitespace-nowrap">AI Insight</span>
             </div>
           </LiquidGlass>
 
@@ -431,16 +377,16 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
             borderRadius={100}
             displacementScale={30}
             elasticity={0.2}
-            padding="9px 24px"
+            padding="10px 16px"
             glowOnHoverOnly={true}
             onClick={handleBurn}
             style={{
               background: 'radial-gradient(circle at 50% 0%, rgba(160, 0, 0, 0.85) 0%, rgba(45, 0, 0, 0.92) 100%)',
               boxShadow: 'inset 0 1px 1px rgba(248, 113, 113, 0.4), 0 0 18px rgba(160, 0, 0, 0.65)',
             }}
-            className="text-xs font-mono font-semibold tracking-[0.2em] text-red-100 border border-red-600/80 hover:border-red-400 cursor-pointer whitespace-nowrap shrink-0 shadow-md"
+            className="w-full sm:w-auto justify-center text-xs font-mono font-semibold tracking-[0.12em] sm:tracking-[0.2em] text-red-100 border border-red-600/80 hover:border-red-400 cursor-pointer whitespace-nowrap shrink-0 shadow-md sm:order-4"
           >
-            <div className="flex items-center gap-3.5 sm:gap-4">
+            <div className="flex items-center justify-center gap-2.5">
               <Flame className="w-3.5 h-3.5 text-red-400 shrink-0 animate-pulse" />
               <span className="whitespace-nowrap">Burn It All</span>
             </div>

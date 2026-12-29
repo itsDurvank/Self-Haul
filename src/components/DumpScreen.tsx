@@ -398,7 +398,49 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
       </div>
 
       {/* Bottom Central Type Bar */}
-      <div className="relative z-20 flex w-full max-w-xl flex-col items-center space-y-3 pb-32 lg:pb-4">
+      <div className="relative z-20 flex w-full max-w-xl flex-col items-center space-y-3 pb-20 sm:pb-24 lg:pb-4">
+        {/* White Proceed Button positioned cleanly above the text bar */}
+        <AnimatePresence>
+          {questionCount > 0 && (
+            <div className="flex w-full justify-end px-1">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.85, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.85, y: 12 }}
+                whileHover={{ scale: 1.04, y: -2 }}
+                whileTap={{ scale: 0.93, y: 1 }}
+                transition={{ type: 'spring', stiffness: 450, damping: 20 }}
+                className="relative rounded-full p-[2px] overflow-hidden group shadow-[0_0_22px_rgba(255,255,255,0.4)] cursor-pointer"
+              >
+                <div
+                  className="absolute inset-[-160%] animate-border-spin blur-md opacity-80 group-hover:opacity-100 transition-opacity pointer-events-none"
+                  style={{
+                    background:
+                      'conic-gradient(from 0deg at 50% 50%, #ffffff 0deg, #e4e4e7 90deg, transparent 180deg, #a1a1aa 270deg, #ffffff 360deg)',
+                  }}
+                />
+                <div
+                  className="absolute inset-[-160%] animate-border-spin pointer-events-none"
+                  style={{
+                    background:
+                      'conic-gradient(from 0deg at 50% 50%, #ffffff 0deg, #e4e4e7 90deg, transparent 180deg, #d4d4d8 270deg, #ffffff 360deg)',
+                  }}
+                />
+                <button
+                  onClick={() => {
+                    soundEngine.playButtonClickSound();
+                    onProceedToReady();
+                  }}
+                  className="relative flex items-center justify-center p-3 rounded-full bg-white hover:bg-zinc-100 text-black transition-all duration-300 backdrop-blur-2xl shadow-[0_0_25px_rgba(255,255,255,0.5)] focus:outline-none"
+                  title="Proceed"
+                >
+                  <ArrowRight className="w-5 h-5 text-black group-hover:translate-x-0.5 transition-transform" />
+                </button>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
         <form onSubmit={handleSubmit} className="w-full relative">
           <LiquidGlass
             aberrationIntensity={1.8}
@@ -448,53 +490,8 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
         </form>
       </div>
 
-      {/* Bottom-Right Corner Action Stack: I AM READY (top) + TAKE A MOMENT (bottom) */}
+      {/* Bottom-Right Corner Action: TAKE A MOMENT */}
       <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 sm:bottom-8 sm:right-8 z-30 flex flex-col items-end gap-3">
-        {/* I AM READY Button (stacked above Take a Moment) */}
-        <AnimatePresence>
-          {questionCount > 0 && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.85, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.85, y: 12 }}
-              whileHover={{ scale: 1.04, y: -2 }}
-              whileTap={{ scale: 0.93, y: 1 }}
-              transition={{ type: 'spring', stiffness: 450, damping: 20 }}
-              className="relative rounded-full p-[2px] overflow-hidden group shadow-[0_0_22px_rgba(255,255,255,0.4)] cursor-pointer"
-            >
-              {/* Outer Volumetric Monochrome Rotating Glow Aura */}
-              <div
-                className="absolute inset-[-160%] animate-border-spin blur-md opacity-80 group-hover:opacity-100 transition-opacity pointer-events-none"
-                style={{
-                  background:
-                    'conic-gradient(from 0deg at 50% 50%, #ffffff 0deg, #e4e4e7 90deg, transparent 180deg, #a1a1aa 270deg, #ffffff 360deg)',
-                }}
-              />
-
-              {/* Crisp Monochrome Rotating Border Light Beam */}
-              <div
-                className="absolute inset-[-160%] animate-border-spin pointer-events-none"
-                style={{
-                  background:
-                    'conic-gradient(from 0deg at 50% 50%, #ffffff 0deg, #e4e4e7 90deg, transparent 180deg, #d4d4d8 270deg, #ffffff 360deg)',
-                }}
-              />
-
-              {/* Inner Glass Button */}
-              <button
-                onClick={() => {
-                  soundEngine.playButtonClickSound();
-                  onProceedToReady();
-                }}
-                className="relative flex items-center justify-center p-3 rounded-full bg-white hover:bg-zinc-100 text-black transition-all duration-300 backdrop-blur-2xl shadow-[0_0_25px_rgba(255,255,255,0.5)] focus:outline-none"
-                title="Proceed"
-              >
-                <ArrowRight className="w-5 h-5 text-black group-hover:translate-x-0.5 transition-transform" />
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* Take a Moment Button with Soothing Rotating Pink Border Beam */}
         <motion.div
           whileHover={{ scale: 1.04, y: -2 }}
