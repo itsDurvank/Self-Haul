@@ -141,7 +141,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
   return (
     <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-between p-4 sm:p-8 bg-[#030306] text-zinc-100 overflow-hidden select-none">
       {/* Top-Left Rigid Logo Icon & Expanding Profile Card */}
-      <div className="fixed top-6 left-6 sm:top-7 sm:left-8 z-50">
+      <div className="fixed top-[max(1.25rem,env(safe-area-inset-top))] left-4 sm:top-7 sm:left-8 z-50">
         {/* Invisible Backdrop when expanded */}
         {isProfileCardOpen && (
           <div
@@ -252,13 +252,13 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
       {/* Top Bar / Counter & LOWER-SELF Projection */}
       <div className="w-full max-w-2xl flex items-center justify-between pt-2 z-10">
         {/* Left Side: THE VOID Title */}
-        <div className="flex items-center gap-2 text-xs font-mono font-semibold tracking-widest text-zinc-300 uppercase">
+        <div className="hidden sm:flex items-center gap-2 text-xs font-mono font-semibold tracking-widest text-zinc-300 uppercase">
           <Sparkles className="w-3.5 h-3.5 text-zinc-300" />
           <span>THE VOID</span>
         </div>
 
         {/* Top-Right LOWER-SELF Projection */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 ml-auto">
 
           <LiquidGlass
             aberrationIntensity={1.8}
@@ -283,15 +283,15 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
       </div>
 
       {/* Question Counter Badge wrapped in LiquidGlass */}
-      <div className="fixed top-6 right-20 sm:right-[76px] z-50">
+      <div className="fixed top-[max(1.25rem,env(safe-area-inset-top))] right-[4.25rem] sm:top-6 sm:right-[76px] z-50">
         <LiquidGlass
           aberrationIntensity={1.5}
           blurAmount={0.06}
           borderRadius={100}
           displacementScale={30}
           elasticity={0.2}
-          padding="6px 14px"
-          className="flex items-center gap-2 text-xs font-mono font-semibold text-zinc-200"
+          padding="6px 12px"
+          className="flex items-center gap-2 text-[11px] sm:text-xs font-mono font-semibold text-zinc-200 whitespace-nowrap"
         >
           <span>{questionCount} {questionCount === 1 ? 'QUESTION' : 'QUESTIONS'}</span>
         </LiquidGlass>
@@ -453,7 +453,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
       </div>
 
       {/* Bottom-Right Corner Action Stack: I AM READY (top) + TAKE A MOMENT (bottom) */}
-      <div className="fixed bottom-6 right-6 sm:bottom-8 sm:right-8 z-30 flex flex-col items-end gap-3">
+      <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 sm:bottom-8 sm:right-8 z-30 flex flex-col items-end gap-3">
         {/* I AM READY Button (stacked above Take a Moment) */}
         <AnimatePresence>
           {questionCount > 0 && (
@@ -546,7 +546,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
         whileHover={{ scale: 1.05, y: -2 }}
         whileTap={{ scale: 0.93, y: 1 }}
         transition={{ type: 'spring', stiffness: 450, damping: 20 }}
-        className="fixed bottom-6 left-6 sm:bottom-8 sm:left-8 z-30 pointer-events-auto"
+        className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-4 sm:bottom-8 sm:left-8 z-30 pointer-events-auto"
       >
         <LiquidGlass
           aberrationIntensity={1.5}

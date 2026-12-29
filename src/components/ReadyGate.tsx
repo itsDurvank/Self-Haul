@@ -90,7 +90,7 @@ export const ReadyGate: React.FC<ReadyGateProps> = ({
   }, [onStartPortal]);
 
   return (
-    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-between p-6 sm:p-12 bg-[#030306] text-zinc-100 overflow-hidden select-none">
+    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-between p-4 sm:p-12 pt-20 sm:pt-12 pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-[#030306] text-zinc-100 overflow-x-hidden overflow-y-auto select-none">
       {/* Hyperspeed Warp Tunnel Background Effect from React Bits */}
       <div className="absolute inset-0 z-0 opacity-85">
         <Hyperspeed effectOptions={HYPERSPEED_OPTIONS} />
@@ -100,33 +100,33 @@ export const ReadyGate: React.FC<ReadyGateProps> = ({
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[550px] bg-zinc-800/15 rounded-full blur-[180px] pointer-events-none z-0" />
 
       {/* Top Right Question Counter Badge wrapped in LiquidGlass */}
-      <div className="fixed top-6 right-20 sm:right-[76px] z-50">
+      <div className="fixed top-[max(1.25rem,env(safe-area-inset-top))] right-[4.25rem] sm:top-6 sm:right-[76px] z-50">
         <LiquidGlass
           aberrationIntensity={1.5}
           blurAmount={0.06}
           borderRadius={100}
           displacementScale={30}
           elasticity={0.2}
-          padding="6px 16px"
+          padding="6px 12px"
           style={{
             background: 'radial-gradient(circle at 50% 0%, rgba(35, 40, 52, 0.75) 0%, rgba(12, 14, 20, 0.85) 100%)',
             boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.4)',
           }}
-          className="flex items-center gap-2 text-xs font-mono font-semibold text-zinc-200 border border-white/20"
+          className="flex items-center gap-2 text-[11px] sm:text-xs font-mono font-semibold text-zinc-200 border border-white/20 whitespace-nowrap"
         >
-          <span>{questions.length} {questions.length === 1 ? 'QUESTION' : 'QUESTIONS'} PREPARED</span>
+          <span>{questions.length} {questions.length === 1 ? 'QUESTION' : 'QUESTIONS'}<span className="hidden sm:inline"> PREPARED</span></span>
         </LiquidGlass>
       </div>
 
       {/* Top Left Navigation Button wrapped in LiquidGlass */}
-      <div className="fixed top-6 left-6 z-50">
+      <div className="fixed top-[max(1.25rem,env(safe-area-inset-top))] left-4 sm:top-6 sm:left-6 z-50">
         <LiquidGlass
           aberrationIntensity={1.5}
           blurAmount={0.06}
           borderRadius={100}
           displacementScale={30}
           elasticity={0.25}
-          padding="6px 16px"
+          padding="6px 12px"
           onClick={() => {
             soundEngine.playButtonClickSound();
             onBackToDump();
@@ -135,10 +135,11 @@ export const ReadyGate: React.FC<ReadyGateProps> = ({
             background: 'radial-gradient(circle at 50% 0%, rgba(35, 40, 52, 0.75) 0%, rgba(12, 14, 20, 0.85) 100%)',
             boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.4)',
           }}
-          className="flex items-center gap-2 text-xs font-mono font-semibold tracking-widest text-zinc-300 hover:text-white transition-colors cursor-pointer border border-white/20 hover:border-white/50"
+          className="flex items-center gap-2 text-[11px] sm:text-xs font-mono font-semibold tracking-wider sm:tracking-widest text-zinc-300 hover:text-white transition-colors cursor-pointer border border-white/20 hover:border-white/50 whitespace-nowrap"
         >
-          <ArrowLeft className="w-4 h-4 text-zinc-200" />
-          <span>Add More Questions</span>
+          <ArrowLeft className="w-4 h-4 text-zinc-200 shrink-0" />
+          <span className="sm:hidden">Back</span>
+          <span className="hidden sm:inline">Add More Questions</span>
         </LiquidGlass>
       </div>
 
@@ -212,9 +213,9 @@ export const ReadyGate: React.FC<ReadyGateProps> = ({
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.8, delay: 0.3 }}
-        className="fixed bottom-6 right-6 sm:bottom-10 sm:right-10 z-20 flex flex-col items-end space-y-2 pointer-events-auto"
+        className="w-full sm:w-auto sm:fixed sm:bottom-10 sm:right-10 z-20 flex flex-col items-center sm:items-end space-y-2 pt-4 pb-2 sm:p-0 pointer-events-auto"
       >
-        <h2 className="text-3xl sm:text-5xl font-serif tracking-[0.2em] font-light text-white uppercase drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)] pr-2 mb-1">
+        <h2 className="text-3xl sm:text-5xl font-serif tracking-[0.2em] font-light text-white uppercase drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)] sm:pr-2 mb-1">
           READY?
         </h2>
         <LiquidGlass
@@ -223,7 +224,7 @@ export const ReadyGate: React.FC<ReadyGateProps> = ({
           borderRadius={100}
           displacementScale={30}
           elasticity={0.25}
-          padding="14px 32px"
+          padding="14px 28px"
           onClick={() => {
             soundEngine.playButtonClickSound();
             requestFullscreen();
@@ -233,11 +234,11 @@ export const ReadyGate: React.FC<ReadyGateProps> = ({
             background: 'radial-gradient(circle at 50% 0%, rgba(35, 40, 52, 0.75) 0%, rgba(12, 14, 20, 0.85) 100%)',
             boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.4)',
           }}
-          className="font-mono font-bold text-sm sm:text-base tracking-[0.3em] uppercase text-white hover:text-white cursor-pointer transition-all duration-300 focus:outline-none shadow-2xl border border-white/30 hover:border-white/60"
+          className="font-mono font-bold text-sm sm:text-base tracking-[0.22em] sm:tracking-[0.3em] uppercase text-white hover:text-white cursor-pointer transition-all duration-300 focus:outline-none shadow-2xl border border-white/30 hover:border-white/60 whitespace-nowrap"
         >
           <span>[ ENTER PORTAL ]</span>
         </LiquidGlass>
-        <p className="text-xs text-zinc-300 font-mono tracking-wider drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] pr-2 font-medium">
+        <p className="hidden sm:block text-xs text-zinc-300 font-mono tracking-wider drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] pr-2 font-medium">
           Press [ ENTER ] to begin the ritual
         </p>
       </motion.div>

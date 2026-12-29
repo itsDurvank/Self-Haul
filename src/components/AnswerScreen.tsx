@@ -62,18 +62,18 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
   if (!currentQuestion) return null;
 
   return (
-    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-between p-6 sm:p-12 bg-[#030306] text-zinc-100 overflow-hidden select-none">
+    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-between p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-12 bg-[#030306] text-zinc-100 overflow-x-hidden overflow-y-auto select-none">
       {/* Background ambient lighting */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-zinc-800/10 rounded-full blur-[200px] pointer-events-none z-0" />
 
       {/* Top Bar Progress */}
-      <div className="w-full max-w-2xl flex items-center justify-between z-10">
-        <div className="flex items-center gap-2 text-xs font-mono font-semibold tracking-widest text-zinc-300 uppercase">
-          <Sparkles className="w-3.5 h-3.5 text-zinc-300" />
-          <span>{handoff ? 'SELF-HAUL' : 'WHAT WOULD YOU TELL THEM?'}</span>
+      <div className="w-full max-w-2xl flex flex-wrap items-center justify-between gap-2 z-10">
+        <div className="flex items-center gap-2 text-[11px] sm:text-xs font-mono font-semibold tracking-wider sm:tracking-widest text-zinc-300 uppercase">
+          <Sparkles className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
+          <span>{handoff ? 'SELF-HAUL' : <><span className="sm:hidden">ADVICE</span><span className="hidden sm:inline">WHAT WOULD YOU TELL THEM?</span></>}</span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <LiquidGlass
             aberrationIntensity={1.5}
             blurAmount={0.06}
@@ -112,7 +112,7 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
       <div className="w-full max-w-4xl my-auto z-10 space-y-6 flex flex-col items-center">
         {/* Animated AI Orb Video Container */}
         <div
-          className="relative w-48 h-48 sm:w-60 sm:h-60 flex items-center justify-center pointer-events-none select-none my-2 overflow-hidden"
+          className="relative w-32 h-32 sm:w-56 sm:h-56 flex items-center justify-center pointer-events-none select-none my-1 sm:my-2 overflow-hidden"
           style={{
             WebkitMaskImage: 'radial-gradient(circle at center, rgba(0,0,0,1) 50%, rgba(0,0,0,0.85) 70%, rgba(0,0,0,0) 86%)',
             maskImage: 'radial-gradient(circle at center, rgba(0,0,0,1) 50%, rgba(0,0,0,0.85) 70%, rgba(0,0,0,0) 86%)',
@@ -248,7 +248,7 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
 
       {/* Bottom Shortcut hint */}
       {scenario && (
-        <div className="text-xs text-zinc-400 font-mono font-medium tracking-wider z-10">
+        <div className="hidden sm:block text-xs text-zinc-400 font-mono font-medium tracking-wider z-10">
           Press [ Ctrl + Enter ] or tap Record Answer to save
         </div>
       )}

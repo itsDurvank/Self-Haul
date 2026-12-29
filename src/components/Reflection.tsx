@@ -203,7 +203,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
 
       {/* Main Title & Subtitle */}
       <div className="w-full max-w-2xl flex flex-col items-center text-center z-10 pt-8 sm:pt-4 space-y-3">
-        <h1 className="text-2xl sm:text-4xl md:text-5xl tracking-[0.12em] sm:tracking-[0.2em] font-serif font-light text-transparent bg-clip-text bg-gradient-to-b from-white via-zinc-100 to-zinc-300 uppercase drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] whitespace-nowrap">
+        <h1 className="text-xl sm:text-4xl md:text-5xl tracking-[0.08em] sm:tracking-[0.2em] font-serif font-light text-transparent bg-clip-text bg-gradient-to-b from-white via-zinc-100 to-zinc-300 uppercase drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] whitespace-nowrap">
           Reflection & Answers
         </h1>
         <p className="text-xs text-zinc-300 font-mono tracking-wider drop-shadow-md">
@@ -314,7 +314,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
       </div>
 
       {/* Floating Apple UI Glass Dock Action Bar */}
-      <div className="z-20 pb-2 pt-1 w-full flex justify-center">
+      <div className="z-20 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1 w-full flex justify-center">
         <div className="flex items-center gap-2 sm:gap-3 p-2 rounded-full bg-black/40 backdrop-blur-3xl border border-white/20 shadow-[0_20px_50px_rgba(0,0,0,0.7),inset_0_1px_1px_rgba(255,255,255,0.3)] flex-nowrap overflow-x-auto max-w-[95vw] custom-scrollbar px-3">
           {/* AI Insight On-Demand Button */}
           <LiquidGlass
@@ -578,7 +578,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
                           onChange={(e) => setChatInput(e.target.value)}
                           placeholder="What thought keeps coming back?"
                           disabled={isSendingChat}
-                          className="flex-1 px-4 py-2.5 rounded-xl bg-black/50 border border-white/15 focus:border-cyan-400/60 text-white placeholder-zinc-400 text-sm font-sans focus:outline-none transition-colors"
+                          className="flex-1 px-4 py-2.5 rounded-xl bg-black/50 border border-white/15 focus:border-cyan-400/60 text-white placeholder-zinc-400 text-base sm:text-sm font-sans focus:outline-none transition-colors"
                         />
                         <button
                           type="submit"
