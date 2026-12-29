@@ -35,7 +35,10 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
   }, [currentQuestion?.id]);
 
   useEffect(() => {
-    if (scenario) textareaRef.current?.focus();
+    // Only auto-focus on pointer devices so mobile keyboards don't jump-scroll the scenario up on load.
+    if (scenario && typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches) {
+      textareaRef.current?.focus();
+    }
   }, [scenario]);
 
   const handleSubmit = (e?: React.FormEvent) => {
