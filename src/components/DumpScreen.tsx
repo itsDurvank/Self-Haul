@@ -7,7 +7,6 @@ import { ArrowRight, ArrowLeft, CornerDownLeft, Sparkles, Wind, LogOut, User } f
 import { soundEngine } from '@/lib/audio';
 import { MAX_ENTRY_LENGTH } from '@/lib/entry-limits';
 import { LiquidGlass } from '@/components/ui/LiquidGlass';
-import { useKeyboardViewport } from '@/hooks/useKeyboardViewport';
 
 interface DumpScreenProps {
   questionCount: number;
@@ -79,8 +78,10 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
   const [isBreathingMode, setIsBreathingMode] = useState(false);
   const [isProfileCardOpen, setIsProfileCardOpen] = useState(false);
   const [isInputFocused, setIsInputFocused] = useState(false);
-  const { bottomOffset: keyboardOffset, isKeyboardOpen } = useKeyboardViewport({ maxWidth: 1024 });
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const bottomBarRef = useRef<HTMLDivElement | null>(null);
+  const prevTextLenRef = useRef(0);
+  const scrollTimerRef = useRef<number | null>(null);
   const animTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const entryLength = inputText.trim().length;
   const overLimit = entryLength > MAX_ENTRY_LENGTH;
@@ -94,23 +95,50 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
       if (animTimeoutRef.current) {
         clearTimeout(animTimeoutRef.current);
       }
+      if (scrollTimerRef.current) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
     };
   }, []);
-
-
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
     if (!inputText) {
       textarea.style.height = '';
+      prevTextLenRef.current = 0;
       return;
     }
-    const scrollTop = textarea.scrollTop;
-    textarea.style.height = 'auto';
-    textarea.style.height = `${textarea.scrollHeight}px`;
-    textarea.scrollTop = scrollTop;
+    // Avoid synchronous reflow (`height: auto`) on every forward keystroke.
+    const shrank = inputText.length < prevTextLenRef.current;
+    prevTextLenRef.current = inputText.length;
+    if (shrank || inputText.includes('\n')) {
+      const scrollTop = textarea.scrollTop;
+      textarea.style.height = 'auto';
+      textarea.style.height = `${textarea.scrollHeight}px`;
+      textarea.scrollTop = scrollTop;
+    } else if (textarea.scrollHeight > textarea.clientHeight + 2) {
+      textarea.style.height = `${textarea.scrollHeight}px`;
+    }
   }, [inputText]);
+
+  const handleTextareaFocus = () => {
+    setIsInputFocused(true);
+    if (typeof window === 'undefined' || window.matchMedia('(pointer: fine)').matches) return;
+    if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => {
+      bottomBarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, 280);
+  };
+
+  const handleTextareaBlur = () => {
+    setIsInputFocused(false);
+    if (typeof window === 'undefined' || window.matchMedia('(pointer: fine)').matches) return;
+    if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 120);
+  };
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -359,7 +387,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
       </AnimatePresence>
 
       {/* Central Black Hole & Motion Character Disintegration Layer */}
-      <div className="relative flex flex-col items-center justify-center flex-1 min-h-0 my-auto z-10 w-full overflow-hidden">
+      <div className="relative flex flex-col items-center justify-center flex-1 min-h-0 my-auto z-10 w-full overflow-hidden [contain:layout_style]">
         <BlackHole isAbsorbing={isAbsorbing} />
 
         {/* Character Particle Disintegration Animation into Void */}
@@ -406,13 +434,9 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
 
       {/* Bottom Central Type Bar */}
       <div
-        style={
-          keyboardOffset > 0
-            ? { transform: `translate3d(0, -${keyboardOffset}px, 0)` }
-            : undefined
-        }
-        className={`relative z-20 flex w-full max-w-xl shrink-0 flex-col items-center space-y-2 sm:space-y-3 transition-transform duration-150 ease-out will-change-transform lg:translate-y-0 lg:pb-4 ${
-          isKeyboardOpen || isInputFocused
+        ref={bottomBarRef}
+        className={`relative z-20 flex w-full max-w-xl shrink-0 flex-col items-center space-y-2 sm:space-y-3 scroll-mb-2 lg:pb-4 ${
+          isInputFocused
             ? 'pb-2'
             : 'pb-[max(1rem,env(safe-area-inset-bottom))]'
         }`}
@@ -431,14 +455,14 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
                 className="relative rounded-full p-[2px] overflow-hidden group shadow-[0_0_22px_rgba(255,255,255,0.4)] cursor-pointer"
               >
                 <div
-                  className="absolute inset-[-160%] animate-border-spin blur-md opacity-80 group-hover:opacity-100 transition-opacity pointer-events-none"
+                  className="absolute inset-[-160%] animate-border-spin will-change-transform blur-md opacity-80 group-hover:opacity-100 transition-opacity pointer-events-none"
                   style={{
                     background:
                       'conic-gradient(from 0deg at 50% 50%, #ffffff 0deg, #e4e4e7 90deg, transparent 180deg, #a1a1aa 270deg, #ffffff 360deg)',
                   }}
                 />
                 <div
-                  className="absolute inset-[-160%] animate-border-spin pointer-events-none"
+                  className="absolute inset-[-160%] animate-border-spin will-change-transform pointer-events-none"
                   style={{
                     background:
                       'conic-gradient(from 0deg at 50% 50%, #ffffff 0deg, #e4e4e7 90deg, transparent 180deg, #d4d4d8 270deg, #ffffff 360deg)',
@@ -475,8 +499,8 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
                 ref={textareaRef}
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                onFocus={() => setIsInputFocused(true)}
-                onBlur={() => setIsInputFocused(false)}
+                onFocus={handleTextareaFocus}
+                onBlur={handleTextareaBlur}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
@@ -488,7 +512,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
                 aria-invalid={overLimit}
                 aria-describedby={overLimit ? 'doubt-length-error' : undefined}
                 className={`min-h-[58px] min-w-0 flex-1 resize-none overflow-y-auto whitespace-pre-wrap rounded-[20px] bg-transparent px-4 py-4 font-sans text-base leading-relaxed tracking-wide text-zinc-100 placeholder-zinc-400 focus:outline-none custom-scrollbar [overflow-wrap:anywhere] sm:text-lg ${
-                  isKeyboardOpen ? 'max-h-[min(30vh,10rem)]' : 'max-h-[min(42dvh,22rem)]'
+                  isInputFocused ? 'max-h-[min(30vh,10rem)]' : 'max-h-[min(42dvh,22rem)]'
                 }`}
               />
               <motion.button
