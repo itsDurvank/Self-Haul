@@ -27,6 +27,8 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
 }) => {
   const [answer, setAnswer] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const composerRef = useRef<HTMLDivElement | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
   const handoff = currentQuestion?.handoff;
   const scenario = handoff ? undefined : currentQuestion?.rephrasedText;
 
@@ -39,7 +41,28 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
     if (scenario && typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches) {
       textareaRef.current?.focus();
     }
+    return () => {
+      if (scrollTimerRef.current) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
+    };
   }, [scenario]);
+
+  const handleTextareaFocus = () => {
+    if (typeof window === 'undefined' || window.matchMedia('(pointer: fine)').matches) return;
+    if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => {
+      composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, 280);
+  };
+
+  const handleTextareaBlur = () => {
+    if (typeof window === 'undefined' || window.matchMedia('(pointer: fine)').matches) return;
+    if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 120);
+  };
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -185,7 +208,7 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
         </AnimatePresence>
 
         {/* Calm Textarea inside LiquidGlass */}
-        <div className="w-full max-w-2xl space-y-4">
+        <div ref={composerRef} className="w-full max-w-2xl space-y-4 scroll-mb-2">
           {scenario && (
             <LiquidGlass
               aberrationIntensity={1.8}
@@ -203,16 +226,11 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
                 onKeyDown={handleKeyDown}
-                onFocus={() => {
-                  if (typeof window !== 'undefined' && !window.matchMedia('(pointer: fine)').matches) {
-                    setTimeout(() => {
-                      textareaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }, 280);
-                  }
-                }}
+                onFocus={handleTextareaFocus}
+                onBlur={handleTextareaBlur}
                 rows={3}
                 placeholder="Write what you’d tell them…"
-                className="w-full p-4 sm:p-5 rounded-[20px] bg-transparent text-zinc-100 placeholder-zinc-400 font-sans text-base sm:text-lg focus:outline-none resize-none leading-relaxed scroll-mb-24"
+                className="w-full p-4 sm:p-5 rounded-[20px] bg-transparent text-zinc-100 placeholder-zinc-400 font-sans text-base sm:text-lg focus:outline-none resize-none leading-relaxed"
               />
             </LiquidGlass>
           )}
