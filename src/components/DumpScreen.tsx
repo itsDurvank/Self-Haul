@@ -77,10 +77,68 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
   const [isAbsorbing, setIsAbsorbing] = useState(false);
   const [isBreathingMode, setIsBreathingMode] = useState(false);
   const [isProfileCardOpen, setIsProfileCardOpen] = useState(false);
+  const [isInputFocused, setIsInputFocused] = useState(false);
+  const [keyboardViewport, setKeyboardViewport] = useState<{ top: number; height: number } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const animTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const entryLength = inputText.trim().length;
   const overLimit = entryLength > MAX_ENTRY_LENGTH;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const vv = window.visualViewport;
+    const isMobileWidth = () => window.innerWidth < 1024;
+    const timers: number[] = [];
+
+    const updateViewport = () => {
+      if (!isMobileWidth() || !vv) {
+        setKeyboardViewport(null);
+        return;
+      }
+      const heightDiff = window.innerHeight - vv.height;
+      if (heightDiff > 80) {
+        setKeyboardViewport({
+          top: Math.max(0, Math.round(vv.offsetTop)),
+          height: Math.max(240, Math.round(vv.height)),
+        });
+      } else {
+        setKeyboardViewport(null);
+      }
+    };
+
+    const scheduleUpdate = () => {
+      updateViewport();
+      [60, 180, 320, 500].forEach((delay) => {
+        timers.push(window.setTimeout(updateViewport, delay));
+      });
+    };
+
+    updateViewport();
+    vv?.addEventListener('resize', updateViewport);
+    vv?.addEventListener('scroll', updateViewport);
+    window.addEventListener('resize', updateViewport);
+    window.addEventListener('focusin', scheduleUpdate);
+    window.addEventListener('focusout', scheduleUpdate);
+
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      vv?.removeEventListener('resize', updateViewport);
+      vv?.removeEventListener('scroll', updateViewport);
+      window.removeEventListener('resize', updateViewport);
+      window.removeEventListener('focusin', scheduleUpdate);
+      window.removeEventListener('focusout', scheduleUpdate);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!keyboardViewport || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [keyboardViewport]);
 
   useEffect(() => {
     // Only auto-focus on pointer devices so mobile keyboards don't jump-scroll on load.
@@ -143,7 +201,18 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
   };
 
   return (
-    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-between p-4 sm:p-8 bg-[#030306] text-zinc-100 overflow-hidden select-none">
+    <div
+      style={
+        keyboardViewport
+          ? { top: keyboardViewport.top, height: keyboardViewport.height }
+          : undefined
+      }
+      className={`w-full flex flex-col items-center justify-between p-4 sm:p-8 bg-[#030306] text-zinc-100 overflow-hidden select-none lg:relative lg:min-h-[100dvh] ${
+        keyboardViewport
+          ? 'fixed inset-x-0 z-30 p-3 pb-2'
+          : 'relative min-h-[100dvh]'
+      }`}
+    >
       {/* Top-Left Rigid Logo Icon & Expanding Profile Card */}
       <div className="fixed top-[max(1.25rem,env(safe-area-inset-top))] left-4 sm:top-7 sm:left-8 z-50">
         {/* Invisible Backdrop when expanded */}
@@ -254,7 +323,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
       </div>
 
       {/* Top Bar / Counter & LOWER-SELF Projection */}
-      <div className="w-full max-w-2xl flex items-center justify-end sm:justify-between gap-2 pl-12 pr-12 sm:pl-0 sm:pr-0 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-2 z-10">
+      <div className="w-full max-w-2xl shrink-0 flex items-center justify-end sm:justify-between gap-2 pl-12 pr-12 sm:pl-0 sm:pr-0 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pt-2 z-10">
         {/* Left Side: THE VOID Title */}
         <div className="hidden sm:flex items-center gap-2 text-xs font-mono font-semibold tracking-widest text-zinc-300 uppercase">
           <Sparkles className="w-3.5 h-3.5 text-zinc-300" />
@@ -356,7 +425,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
       </AnimatePresence>
 
       {/* Central Black Hole & Motion Character Disintegration Layer */}
-      <div className="relative flex flex-col items-center justify-center my-auto z-10 w-full">
+      <div className="relative flex flex-col items-center justify-center flex-1 min-h-0 my-auto z-10 w-full overflow-hidden">
         <BlackHole isAbsorbing={isAbsorbing} />
 
         {/* Character Particle Disintegration Animation into Void */}
@@ -402,7 +471,13 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
       </div>
 
       {/* Bottom Central Type Bar */}
-      <div className="relative z-20 flex w-full max-w-xl flex-col items-center space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:pb-4">
+      <div
+        className={`relative z-20 flex w-full max-w-xl shrink-0 flex-col items-center space-y-2 sm:space-y-3 lg:pb-4 ${
+          keyboardViewport || isInputFocused
+            ? 'pb-2'
+            : 'pb-[max(1rem,env(safe-area-inset-bottom))]'
+        }`}
+      >
         {/* White Proceed Button positioned cleanly above the text bar */}
         <AnimatePresence>
           {questionCount > 0 && (
@@ -461,6 +536,8 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
                 ref={textareaRef}
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
+                onFocus={() => setIsInputFocused(true)}
+                onBlur={() => setIsInputFocused(false)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
@@ -471,7 +548,9 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
                 placeholder="What's on your mind..."
                 aria-invalid={overLimit}
                 aria-describedby={overLimit ? 'doubt-length-error' : undefined}
-                className="min-h-[58px] max-h-[min(42dvh,22rem)] min-w-0 flex-1 resize-none overflow-y-auto whitespace-pre-wrap rounded-[20px] bg-transparent px-4 py-4 font-sans text-base leading-relaxed tracking-wide text-zinc-100 placeholder-zinc-400 focus:outline-none custom-scrollbar [overflow-wrap:anywhere] sm:text-lg"
+                className={`min-h-[58px] min-w-0 flex-1 resize-none overflow-y-auto whitespace-pre-wrap rounded-[20px] bg-transparent px-4 py-4 font-sans text-base leading-relaxed tracking-wide text-zinc-100 placeholder-zinc-400 focus:outline-none custom-scrollbar [overflow-wrap:anywhere] sm:text-lg ${
+                  keyboardViewport ? 'max-h-[min(30vh,10rem)]' : 'max-h-[min(42dvh,22rem)]'
+                }`}
               />
               <motion.button
                 whileHover={{ scale: 1.1, rotate: 5 }}
