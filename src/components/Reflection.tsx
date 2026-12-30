@@ -8,7 +8,6 @@ import { Question } from '@/types/selfhaul';
 import { soundEngine } from '@/lib/audio';
 import { Flame, RotateCcw, Sparkles, ChevronDown, ChevronUp, Send, History } from 'lucide-react';
 import { LiquidGlass } from '@/components/ui/LiquidGlass';
-import { useKeyboardViewport } from '@/hooks/useKeyboardViewport';
 
 interface ChatMessage {
   id: string;
@@ -37,10 +36,9 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
   const [chatError, setChatError] = useState('');
   const [isSendingChat, setIsSendingChat] = useState(false);
   const chatScrollRef = React.useRef<HTMLDivElement | null>(null);
-  const { bottomOffset: keyboardOffset, isKeyboardOpen } = useKeyboardViewport({
-    enabled: insightModalOpen,
-    maxWidth: 640,
-  });
+  const chatFormRef = React.useRef<HTMLFormElement | null>(null);
+  const modalOverlayRef = React.useRef<HTMLDivElement | null>(null);
+  const scrollTimerRef = React.useRef<number | null>(null);
 
   React.useEffect(() => {
     if (!insightModalOpen || typeof window === 'undefined' || window.innerWidth >= 640) return;
@@ -48,6 +46,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = prevOverflow;
+      if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
     };
   }, [insightModalOpen]);
 
@@ -59,11 +58,25 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
     }, 50);
   };
 
-  React.useEffect(() => {
-    if (isKeyboardOpen && chatScrollRef.current) {
-      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
-    }
-  }, [isKeyboardOpen, keyboardOffset]);
+  const handleChatInputFocus = () => {
+    if (typeof window === 'undefined' || window.matchMedia('(pointer: fine)').matches) return;
+    if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => {
+      if (chatScrollRef.current) {
+        chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+      }
+      chatFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, 280);
+  };
+
+  const handleChatInputBlur = () => {
+    if (typeof window === 'undefined' || window.matchMedia('(pointer: fine)').matches) return;
+    if (scrollTimerRef.current) window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => {
+      modalOverlayRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 120);
+  };
 
   const handleRequestInsight = async () => {
     soundEngine.playButtonClickSound();
@@ -420,17 +433,11 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
       <AnimatePresence>
         {insightModalOpen && (
           <motion.div
+            ref={modalOverlayRef}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            style={
-              keyboardOffset > 0
-                ? { paddingBottom: `${keyboardOffset + 8}px` }
-                : undefined
-            }
-            className={`fixed inset-0 z-50 bg-black/85 backdrop-blur-2xl flex justify-center sm:items-center sm:p-6 ${
-              isKeyboardOpen ? 'items-end p-2' : 'items-center p-3'
-            }`}
+            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-2xl flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
             onClick={() => setInsightModalOpen(false)}
           >
             <motion.div
@@ -438,25 +445,21 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.92, opacity: 0, y: 20 }}
               transition={{ duration: 0.3 }}
-              className={`w-full max-w-2xl min-h-0 flex flex-col sm:max-h-[90dvh] sm:h-auto ${
-                isKeyboardOpen ? 'max-h-[62dvh]' : 'max-h-[90dvh]'
-              }`}
+              className="w-full max-w-2xl min-h-0 flex flex-col max-h-[90dvh]"
               onClick={(e) => e.stopPropagation()}
             >
               <LiquidGlass
                 aberrationIntensity={1.8}
                 blurAmount={0.1}
-                borderRadius={isKeyboardOpen ? 22 : 28}
+                borderRadius={28}
                 displacementScale={35}
                 elasticity={0.2}
-                padding={isKeyboardOpen ? '12px 14px' : '24px 24px'}
+                padding="20px 20px"
                 style={{
                   background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%)',
                   boxShadow: 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.3), 0 35px 90px rgba(0, 0, 0, 0.95)',
                 }}
-                className={`w-full min-h-0 border border-cyan-500/30 shadow-2xl relative flex flex-col sm:max-h-[90dvh] sm:flex-initial ${
-                  isKeyboardOpen ? 'max-h-full' : 'max-h-[90dvh]'
-                }`}
+                className="w-full min-h-0 border border-cyan-500/30 shadow-2xl relative flex flex-col max-h-[90dvh]"
               >
                 <div className="flex flex-col w-full h-full min-h-0 space-y-3 sm:space-y-4 text-left overflow-hidden">
                   {/* Modal Header */}
@@ -490,9 +493,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
                       {/* Scrollable reflection and chat */}
                       <div
                         ref={chatScrollRef}
-                        className={`flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1 pb-2 custom-scrollbar sm:max-h-[62dvh] ${
-                          isKeyboardOpen ? '' : 'max-h-[58dvh]'
-                        }`}
+                        className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1 pb-2 custom-scrollbar max-h-[58dvh] sm:max-h-[62dvh]"
                       >
                         {/* Opening reflection */}
                         <div className="p-4 sm:p-5 rounded-2xl bg-black/45 border border-cyan-500/25 shadow-inner space-y-2">
@@ -544,17 +545,20 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
                       {chatError && <p className="text-xs text-red-300" role="alert">{chatError}</p>}
                       {/* Bottom Chat Input Bar */}
                       <form
+                        ref={chatFormRef}
                         onSubmit={(e) => {
                           e.preventDefault();
                           handleSendChatMessage();
                         }}
-                        className="pt-2 border-t border-white/10 shrink-0 flex items-center gap-2"
+                        className="pt-2 border-t border-white/10 shrink-0 flex items-center gap-2 scroll-mb-2"
                       >
                         <input
                           type="text"
                           maxLength={10_000}
                           value={chatInput}
                           onChange={(e) => setChatInput(e.target.value)}
+                          onFocus={handleChatInputFocus}
+                          onBlur={handleChatInputBlur}
                           placeholder="Ask a follow-up…"
                           disabled={isSendingChat}
                           className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-black/50 border border-white/15 focus:border-cyan-400/60 text-white placeholder-zinc-400 text-base sm:text-sm font-sans focus:outline-none transition-colors"
