@@ -117,7 +117,7 @@ export function Component({
   };
 
   return (
-    <div className="flex-1 w-full bg-[#030306] relative flex items-center justify-center px-4 pt-16 pb-20 sm:p-4">
+    <div className="flex-1 w-full bg-[#030306] relative flex items-center justify-center p-4">
       {/* Pure Pitch Dark Ambient Canvas with Deep Void Lighting */}
       <div className="absolute inset-0 bg-black pointer-events-none" />
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[550px] rounded-full bg-white/[0.02] blur-[120px] pointer-events-none" />

@@ -87,7 +87,7 @@ export const Landing: React.FC<LandingProps> = ({ onEnter }) => {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 1, delay: 0.8 }}
-        className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-6 sm:bottom-10 sm:right-10 z-20 flex flex-col items-end space-y-2 pointer-events-auto"
+        className="relative self-end pb-[env(safe-area-inset-bottom)] sm:fixed sm:bottom-10 sm:right-10 z-20 flex flex-col items-end space-y-2 pointer-events-auto"
       >
         <LiquidGlass
           aberrationIntensity={1.5}
