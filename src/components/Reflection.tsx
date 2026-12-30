@@ -37,11 +37,9 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
   const [chatError, setChatError] = useState('');
   const [isSendingChat, setIsSendingChat] = useState(false);
   const chatScrollRef = React.useRef<HTMLDivElement | null>(null);
-  const keyboardViewport = useKeyboardViewport({
+  const { bottomOffset: keyboardOffset, isKeyboardOpen } = useKeyboardViewport({
     enabled: insightModalOpen,
     maxWidth: 640,
-    lockBodyWhenOpen: true,
-    minHeight: 200,
   });
 
   React.useEffect(() => {
@@ -62,10 +60,10 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
   };
 
   React.useEffect(() => {
-    if (keyboardViewport && chatScrollRef.current) {
+    if (isKeyboardOpen && chatScrollRef.current) {
       chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
     }
-  }, [keyboardViewport]);
+  }, [isKeyboardOpen, keyboardOffset]);
 
   const handleRequestInsight = async () => {
     soundEngine.playButtonClickSound();
@@ -426,12 +424,12 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             style={
-              keyboardViewport
-                ? { top: keyboardViewport.top, height: keyboardViewport.height, bottom: 'auto' }
+              keyboardOffset > 0
+                ? { paddingBottom: `${keyboardOffset + 8}px` }
                 : undefined
             }
-            className={`fixed inset-x-0 top-0 z-50 bg-black/85 backdrop-blur-2xl flex justify-center sm:inset-0 sm:items-center sm:p-6 ${
-              keyboardViewport ? 'items-end p-2' : 'bottom-0 items-center p-3'
+            className={`fixed inset-0 z-50 bg-black/85 backdrop-blur-2xl flex justify-center sm:items-center sm:p-6 ${
+              isKeyboardOpen ? 'items-end p-2' : 'items-center p-3'
             }`}
             onClick={() => setInsightModalOpen(false)}
           >
@@ -441,23 +439,23 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
               exit={{ scale: 0.92, opacity: 0, y: 20 }}
               transition={{ duration: 0.3 }}
               className={`w-full max-w-2xl min-h-0 flex flex-col sm:max-h-[90dvh] sm:h-auto ${
-                keyboardViewport ? 'h-full max-h-full' : 'max-h-[90dvh]'
+                isKeyboardOpen ? 'max-h-[62dvh]' : 'max-h-[90dvh]'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
               <LiquidGlass
                 aberrationIntensity={1.8}
                 blurAmount={0.1}
-                borderRadius={keyboardViewport ? 22 : 28}
+                borderRadius={isKeyboardOpen ? 22 : 28}
                 displacementScale={35}
                 elasticity={0.2}
-                padding={keyboardViewport ? '12px 14px' : '24px 24px'}
+                padding={isKeyboardOpen ? '12px 14px' : '24px 24px'}
                 style={{
                   background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%)',
                   boxShadow: 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.3), 0 35px 90px rgba(0, 0, 0, 0.95)',
                 }}
                 className={`w-full min-h-0 border border-cyan-500/30 shadow-2xl relative flex flex-col sm:max-h-[90dvh] sm:flex-initial ${
-                  keyboardViewport ? 'flex-1 max-h-full' : 'max-h-[90dvh]'
+                  isKeyboardOpen ? 'max-h-full' : 'max-h-[90dvh]'
                 }`}
               >
                 <div className="flex flex-col w-full h-full min-h-0 space-y-3 sm:space-y-4 text-left overflow-hidden">
@@ -493,7 +491,7 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
                       <div
                         ref={chatScrollRef}
                         className={`flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1 pb-2 custom-scrollbar sm:max-h-[62dvh] ${
-                          keyboardViewport ? '' : 'max-h-[58dvh]'
+                          isKeyboardOpen ? '' : 'max-h-[58dvh]'
                         }`}
                       >
                         {/* Opening reflection */}

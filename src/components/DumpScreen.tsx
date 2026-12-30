@@ -79,7 +79,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
   const [isBreathingMode, setIsBreathingMode] = useState(false);
   const [isProfileCardOpen, setIsProfileCardOpen] = useState(false);
   const [isInputFocused, setIsInputFocused] = useState(false);
-  const keyboardViewport = useKeyboardViewport({ maxWidth: 1024, lockBodyWhenOpen: true, minHeight: 240 });
+  const { bottomOffset: keyboardOffset, isKeyboardOpen } = useKeyboardViewport({ maxWidth: 1024 });
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const animTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const entryLength = inputText.trim().length;
@@ -146,18 +146,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
   };
 
   return (
-    <div
-      style={
-        keyboardViewport
-          ? { top: keyboardViewport.top, height: keyboardViewport.height }
-          : undefined
-      }
-      className={`w-full flex flex-col items-center justify-between p-4 sm:p-8 bg-[#030306] text-zinc-100 overflow-hidden select-none lg:relative lg:min-h-[100dvh] ${
-        keyboardViewport
-          ? 'fixed inset-x-0 z-30 p-3 pb-2'
-          : 'relative min-h-[100dvh]'
-      }`}
-    >
+    <div className="relative min-h-[100dvh] w-full flex flex-col items-center justify-between p-4 sm:p-8 bg-[#030306] text-zinc-100 overflow-hidden select-none">
       {/* Top-Left Rigid Logo Icon & Expanding Profile Card */}
       <div className="fixed top-[max(1.25rem,env(safe-area-inset-top))] left-4 sm:top-7 sm:left-8 z-50">
         {/* Invisible Backdrop when expanded */}
@@ -417,8 +406,13 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
 
       {/* Bottom Central Type Bar */}
       <div
-        className={`relative z-20 flex w-full max-w-xl shrink-0 flex-col items-center space-y-2 sm:space-y-3 lg:pb-4 ${
-          keyboardViewport || isInputFocused
+        style={
+          keyboardOffset > 0
+            ? { transform: `translate3d(0, -${keyboardOffset}px, 0)` }
+            : undefined
+        }
+        className={`relative z-20 flex w-full max-w-xl shrink-0 flex-col items-center space-y-2 sm:space-y-3 transition-transform duration-150 ease-out will-change-transform lg:translate-y-0 lg:pb-4 ${
+          isKeyboardOpen || isInputFocused
             ? 'pb-2'
             : 'pb-[max(1rem,env(safe-area-inset-bottom))]'
         }`}
@@ -494,7 +488,7 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
                 aria-invalid={overLimit}
                 aria-describedby={overLimit ? 'doubt-length-error' : undefined}
                 className={`min-h-[58px] min-w-0 flex-1 resize-none overflow-y-auto whitespace-pre-wrap rounded-[20px] bg-transparent px-4 py-4 font-sans text-base leading-relaxed tracking-wide text-zinc-100 placeholder-zinc-400 focus:outline-none custom-scrollbar [overflow-wrap:anywhere] sm:text-lg ${
-                  keyboardViewport ? 'max-h-[min(30vh,10rem)]' : 'max-h-[min(42dvh,22rem)]'
+                  isKeyboardOpen ? 'max-h-[min(30vh,10rem)]' : 'max-h-[min(42dvh,22rem)]'
                 }`}
               />
               <motion.button

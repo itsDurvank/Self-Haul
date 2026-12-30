@@ -2,67 +2,64 @@
 
 import { useEffect, useState } from 'react';
 
-export interface KeyboardViewport {
-  top: number;
-  height: number;
+export interface KeyboardViewportState {
+  bottomOffset: number;
+  isKeyboardOpen: boolean;
 }
 
 interface UseKeyboardViewportOptions {
   enabled?: boolean;
   maxWidth?: number;
-  lockBodyWhenOpen?: boolean;
-  minHeight?: number;
 }
 
 /**
- * Tracks the visible viewport above the soft keyboard on iOS Safari and
- * Android browsers that don't shrink the layout viewport with the keyboard.
+ * Computes the height of the soft keyboard covering the bottom of the layout viewport.
+ *
+ * Uses `window.innerHeight - (vv.height + vv.offsetTop)` instead of moving a
+ * full-screen `position: fixed` container with `top: vv.offsetTop`, which avoids
+ * iOS Safari's compositor clipping and double-offset gap above the keyboard.
  */
 export function useKeyboardViewport({
   enabled = true,
   maxWidth = 640,
-  lockBodyWhenOpen = false,
-  minHeight = 220,
-}: UseKeyboardViewportOptions = {}): KeyboardViewport | null {
-  const [viewport, setViewport] = useState<KeyboardViewport | null>(null);
+}: UseKeyboardViewportOptions = {}): KeyboardViewportState {
+  const [state, setState] = useState<KeyboardViewportState>({
+    bottomOffset: 0,
+    isKeyboardOpen: false,
+  });
 
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') {
-      setViewport(null);
+      setState({ bottomOffset: 0, isKeyboardOpen: false });
       return;
     }
 
     const vv = window.visualViewport;
     const isMobile = () => window.innerWidth < maxWidth;
     const timers: number[] = [];
-    let wasKeyboardOpen = false;
 
     const update = () => {
       if (!isMobile() || !vv) {
-        wasKeyboardOpen = false;
-        setViewport(null);
+        setState({ bottomOffset: 0, isKeyboardOpen: false });
         return;
       }
 
       const heightDiff = window.innerHeight - vv.height;
-      if (heightDiff > 80) {
-        wasKeyboardOpen = true;
-        setViewport({
-          top: Math.max(0, Math.round(vv.offsetTop)),
-          height: Math.max(minHeight, Math.round(vv.height)),
-        });
-      } else {
-        if (wasKeyboardOpen && window.scrollY > 0) {
-          window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-        }
-        wasKeyboardOpen = false;
-        setViewport(null);
-      }
+      const isKeyboardOpen = heightDiff > 80;
+      const bottomOffset = isKeyboardOpen
+        ? Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)))
+        : 0;
+
+      setState((prev) =>
+        prev.bottomOffset === bottomOffset && prev.isKeyboardOpen === isKeyboardOpen
+          ? prev
+          : { bottomOffset, isKeyboardOpen }
+      );
     };
 
     const scheduleUpdate = () => {
       update();
-      [60, 180, 320, 500].forEach((delay) => {
+      [50, 120, 220, 350, 500].forEach((delay) => {
         timers.push(window.setTimeout(update, delay));
       });
     };
@@ -83,18 +80,9 @@ export function useKeyboardViewport({
       window.removeEventListener('orientationchange', scheduleUpdate);
       window.removeEventListener('focusin', scheduleUpdate);
       window.removeEventListener('focusout', scheduleUpdate);
-      setViewport(null);
+      setState({ bottomOffset: 0, isKeyboardOpen: false });
     };
-  }, [enabled, maxWidth, minHeight]);
+  }, [enabled, maxWidth]);
 
-  useEffect(() => {
-    if (!enabled || !lockBodyWhenOpen || !viewport || typeof document === 'undefined') return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [enabled, lockBodyWhenOpen, viewport]);
-
-  return viewport;
+  return state;
 }
