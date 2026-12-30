@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion';
+import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import { Eye, EyeClosed } from 'lucide-react';
 import { LiquidGlass } from '@/components/ui/LiquidGlass';
 import { cn } from "@/lib/utils";
@@ -65,17 +65,29 @@ export function Component({
 
   const isLoading = externalLoading ?? internalLoading;
 
-  // 3D Tilt Card effect
+  // 3D Tilt Card effect with spring return so tilt glides back smoothly
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
-  const rotateX = useTransform(mouseY, [-300, 300], [6, -6]);
-  const rotateY = useTransform(mouseX, [-300, 300], [-6, 6]);
+  const smoothX = useSpring(mouseX, { stiffness: 220, damping: 24, mass: 0.6 });
+  const smoothY = useSpring(mouseY, { stiffness: 220, damping: 24, mass: 0.6 });
+  const rotateX = useTransform(smoothY, [-300, 300], [6, -6]);
+  const rotateY = useTransform(smoothX, [-300, 300], [-6, 6]);
+
+  const updateTilt = (clientX: number, clientY: number, el: Element) => {
+    const rect = el.getBoundingClientRect();
+    mouseX.set(clientX - rect.left - rect.width / 2);
+    mouseY.set(clientY - rect.top - rect.height / 2);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse') {
+      updateTilt(e.clientX, e.clientY, e.currentTarget);
+    }
+  };
 
   const handlePointerMove = (e: React.PointerEvent) => {
     if (e.pointerType !== 'mouse' && e.buttons === 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    mouseX.set(e.clientX - rect.left - rect.width / 2);
-    mouseY.set(e.clientY - rect.top - rect.height / 2);
+    updateTilt(e.clientX, e.clientY, e.currentTarget);
   };
 
   const resetTilt = () => {
@@ -105,7 +117,7 @@ export function Component({
   };
 
   return (
-    <div className="min-h-screen w-screen bg-[#030306] relative overflow-hidden flex items-center justify-center p-4">
+    <div className="flex-1 w-full bg-[#030306] relative flex items-center justify-center px-4 pt-16 pb-20 sm:p-4">
       {/* Pure Pitch Dark Ambient Canvas with Deep Void Lighting */}
       <div className="absolute inset-0 bg-black pointer-events-none" />
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[550px] rounded-full bg-white/[0.02] blur-[120px] pointer-events-none" />
@@ -120,6 +132,7 @@ export function Component({
         <motion.div
           className="relative"
           style={{ rotateX, rotateY }}
+          onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerLeave={resetTilt}
           onPointerUp={resetTilt}

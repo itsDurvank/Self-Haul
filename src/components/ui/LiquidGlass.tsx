@@ -38,18 +38,36 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
   const [mousePos, setMousePos] = useState({ x: 0.5, y: 0.5 });
   const [isHovered, setIsHovered] = useState(false);
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
+  const handlePointerPosition = (clientX: number, clientY: number) => {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
+    if (!rect.width || !rect.height) return;
+    const x = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const y = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
     setMousePos({ x, y });
   };
 
-  const handleMouseEnter = () => setIsHovered(true);
-  const handleMouseLeave = () => {
+  const resetPointer = () => {
     setIsHovered(false);
     setMousePos({ x: 0.5, y: 0.5 });
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType === 'touch') {
+      setIsHovered(true);
+      handlePointerPosition(e.clientX, e.clientY);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType === 'touch' && !isHovered) return;
+    handlePointerPosition(e.clientX, e.clientY);
+  };
+
+  const handlePointerEnter = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType === 'mouse') {
+      setIsHovered(true);
+    }
   };
 
   const offsetX = (mousePos.x - 0.5) * 15 * elasticity;
@@ -59,9 +77,16 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
     <Element
       ref={(element: HTMLElement | null) => { containerRef.current = element; }}
       type={interactive ? 'button' : undefined}
-      onMouseMove={handleMouseMove}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={resetPointer}
+      onPointerUp={(e) => {
+        if (e.pointerType !== 'mouse') resetPointer();
+      }}
+      onPointerCancel={resetPointer}
+      onTouchEnd={resetPointer}
+      onTouchCancel={resetPointer}
       style={{
         padding: padding,
         borderRadius: `${borderRadius}px`,

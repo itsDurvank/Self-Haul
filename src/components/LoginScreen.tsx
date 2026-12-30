@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { soundEngine } from '@/lib/audio';
 import { Component as SignInCard2 } from '@/components/ui/sign-in-card-2';
@@ -20,6 +20,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onGoBa
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Warm the Lower-Self poster while the user is signing in so it paints immediately.
+    const poster = new Image();
+    poster.src = '/media/images/blackhole-poster.jpg';
+  }, []);
 
   const supabase = createClient();
 
@@ -211,7 +217,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onGoBa
   };
 
   return (
-    <div className="relative min-h-[100dvh] w-full flex items-center justify-center bg-black overflow-hidden select-none">
+    <div className="relative min-h-[100dvh] w-full flex flex-col bg-black overflow-x-hidden overflow-y-auto select-none">
+      {/* Preload Lower-Self vortex video while the user signs in */}
+      <video
+        src="/media/video/blackhole-animation.mp4"
+        poster="/media/images/blackhole-poster.jpg"
+        preload="auto"
+        muted
+        playsInline
+        aria-hidden="true"
+        tabIndex={-1}
+        className="hidden"
+      />
+
       {/* 3D Sign In Card Component */}
       <SignInCard2
         onSignIn={handleSignIn}
@@ -224,7 +242,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onGoBa
       />
 
       {/* Back to Home Button */}
-      <div className="fixed bottom-6 left-6 sm:bottom-8 sm:left-8 z-30 pointer-events-auto">
+      <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-4 sm:bottom-8 sm:left-8 z-30 pointer-events-auto">
         <LiquidGlass
           aberrationIntensity={1.5}
           blurAmount={0.06}
