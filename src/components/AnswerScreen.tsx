@@ -122,11 +122,11 @@ export const AnswerScreen: React.FC<AnswerScreenProps> = ({
           }}
         >
           <video
-            src="/media/video/ai-orb.mp4"
             autoPlay
             loop
             muted
             playsInline
+            preload="auto"
             className="w-full h-full object-cover opacity-95"
           >
             <source src="/media/video/ai-orb.mp4" type="video/mp4" />

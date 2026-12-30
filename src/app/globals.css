@@ -9,6 +9,13 @@ html, body {
   color: #f4f4f5;
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
   overflow-x: hidden;
+  overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, a, input, textarea {
+  touch-action: manipulation;
 }
 
 /* Custom Scrollbar for ritual card overflow */

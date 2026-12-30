@@ -15,31 +15,45 @@ interface PortalProps {
 
 export const Portal: React.FC<PortalProps> = ({ questions = [], soundOn, onComplete }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const completedRef = useRef(false);
 
   const total = questions.length;
   const rephrasedCount = questions.filter((q) => Boolean(q.rephrasedText)).length;
   const percent = total > 0 ? Math.round((rephrasedCount / total) * 100) : 100;
   const isRephrasing = percent < 100;
 
+  const finishTransition = () => {
+    if (completedRef.current) return;
+    completedRef.current = true;
+    onComplete();
+  };
+
   useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.currentTime = 0;
-      const playPromise = videoRef.current.play();
-      if (playPromise !== undefined) {
-        playPromise.catch(() => {
-          // If browser strictly blocks unmuted autoplay without prior interaction, fallback to muted
-          if (videoRef.current) {
-            videoRef.current.muted = true;
-            videoRef.current.play().catch(() => {});
-          }
+    const video = videoRef.current;
+    if (!video) return;
+    video.currentTime = 0;
+    const playPromise = video.play();
+    if (playPromise !== undefined) {
+      playPromise.catch(() => {
+        // Safari/iOS may block unmuted autoplay; retry muted, or continue if Low Power Mode blocks playback.
+        video.muted = true;
+        video.play().catch(() => {
+          window.setTimeout(finishTransition, 1200);
         });
-      }
+      });
     }
+    // Safety fallback in case iOS Safari stalls the transition video indefinitely.
+    const safetyTimer = window.setTimeout(() => {
+      if (video.paused || video.readyState < 2) {
+        finishTransition();
+      }
+    }, 10_000);
+    return () => window.clearTimeout(safetyTimer);
   }, []);
 
   const handleSkip = () => {
     soundEngine.playButtonClickSound();
-    onComplete();
+    finishTransition();
   };
 
   return (
@@ -50,8 +64,14 @@ export const Portal: React.FC<PortalProps> = ({ questions = [], soundOn, onCompl
         muted={!soundOn}
         playsInline
         preload="auto"
-        onEnded={onComplete}
-        onError={onComplete}
+        onEnded={finishTransition}
+        onError={finishTransition}
+        onStalled={() => {
+          window.setTimeout(() => {
+            const video = videoRef.current;
+            if (!video || video.paused || video.readyState < 2) finishTransition();
+          }, 2500);
+        }}
         className="w-full h-full object-contain sm:object-cover"
       >
         <source src="/media/video/transition-video.mp4" type="video/mp4" />

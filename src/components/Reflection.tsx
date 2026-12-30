@@ -8,6 +8,7 @@ import { Question } from '@/types/selfhaul';
 import { soundEngine } from '@/lib/audio';
 import { Flame, RotateCcw, Sparkles, ChevronDown, ChevronUp, Send, History } from 'lucide-react';
 import { LiquidGlass } from '@/components/ui/LiquidGlass';
+import { useKeyboardViewport } from '@/hooks/useKeyboardViewport';
 
 interface ChatMessage {
   id: string;
@@ -36,63 +37,19 @@ export const Reflection: React.FC<ReflectionProps> = ({ questions, userId, onBur
   const [chatError, setChatError] = useState('');
   const [isSendingChat, setIsSendingChat] = useState(false);
   const chatScrollRef = React.useRef<HTMLDivElement | null>(null);
-  const [keyboardViewport, setKeyboardViewport] = useState<{ top: number; height: number } | null>(null);
+  const keyboardViewport = useKeyboardViewport({
+    enabled: insightModalOpen,
+    maxWidth: 640,
+    lockBodyWhenOpen: true,
+    minHeight: 200,
+  });
 
   React.useEffect(() => {
-    if (!insightModalOpen || typeof window === 'undefined') {
-      setKeyboardViewport(null);
-      return;
-    }
-
-    const vv = window.visualViewport;
-    const isMobileWidth = () => window.innerWidth < 640;
-
-    // Lock body scroll while the mobile modal is open so iOS doesn't drift the backdrop.
-    const prevBodyOverflow = document.body.style.overflow;
-    if (isMobileWidth()) {
-      document.body.style.overflow = 'hidden';
-    }
-
-    const timers: number[] = [];
-    const updateViewport = () => {
-      if (!isMobileWidth() || !vv) {
-        setKeyboardViewport(null);
-        return;
-      }
-      const heightDiff = window.innerHeight - vv.height;
-      if (heightDiff > 80) {
-        setKeyboardViewport({
-          top: Math.max(0, Math.round(vv.offsetTop)),
-          height: Math.max(200, Math.round(vv.height)),
-        });
-      } else {
-        setKeyboardViewport(null);
-      }
-    };
-
-    const scheduleUpdate = () => {
-      updateViewport();
-      [60, 180, 320, 500].forEach((delay) => {
-        timers.push(window.setTimeout(updateViewport, delay));
-      });
-    };
-
-    updateViewport();
-    vv?.addEventListener('resize', updateViewport);
-    vv?.addEventListener('scroll', updateViewport);
-    window.addEventListener('resize', updateViewport);
-    window.addEventListener('focusin', scheduleUpdate);
-    window.addEventListener('focusout', scheduleUpdate);
-
+    if (!insightModalOpen || typeof window === 'undefined' || window.innerWidth >= 640) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      timers.forEach((id) => window.clearTimeout(id));
-      vv?.removeEventListener('resize', updateViewport);
-      vv?.removeEventListener('scroll', updateViewport);
-      window.removeEventListener('resize', updateViewport);
-      window.removeEventListener('focusin', scheduleUpdate);
-      window.removeEventListener('focusout', scheduleUpdate);
-      document.body.style.overflow = prevBodyOverflow;
-      setKeyboardViewport(null);
+      document.body.style.overflow = prevOverflow;
     };
   }, [insightModalOpen]);
 

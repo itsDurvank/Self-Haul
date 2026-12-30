@@ -7,6 +7,7 @@ import { ArrowRight, ArrowLeft, CornerDownLeft, Sparkles, Wind, LogOut, User } f
 import { soundEngine } from '@/lib/audio';
 import { MAX_ENTRY_LENGTH } from '@/lib/entry-limits';
 import { LiquidGlass } from '@/components/ui/LiquidGlass';
+import { useKeyboardViewport } from '@/hooks/useKeyboardViewport';
 
 interface DumpScreenProps {
   questionCount: number;
@@ -78,67 +79,11 @@ export const DumpScreen: React.FC<DumpScreenProps> = ({
   const [isBreathingMode, setIsBreathingMode] = useState(false);
   const [isProfileCardOpen, setIsProfileCardOpen] = useState(false);
   const [isInputFocused, setIsInputFocused] = useState(false);
-  const [keyboardViewport, setKeyboardViewport] = useState<{ top: number; height: number } | null>(null);
+  const keyboardViewport = useKeyboardViewport({ maxWidth: 1024, lockBodyWhenOpen: true, minHeight: 240 });
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const animTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const entryLength = inputText.trim().length;
   const overLimit = entryLength > MAX_ENTRY_LENGTH;
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const vv = window.visualViewport;
-    const isMobileWidth = () => window.innerWidth < 1024;
-    const timers: number[] = [];
-
-    const updateViewport = () => {
-      if (!isMobileWidth() || !vv) {
-        setKeyboardViewport(null);
-        return;
-      }
-      const heightDiff = window.innerHeight - vv.height;
-      if (heightDiff > 80) {
-        setKeyboardViewport({
-          top: Math.max(0, Math.round(vv.offsetTop)),
-          height: Math.max(240, Math.round(vv.height)),
-        });
-      } else {
-        setKeyboardViewport(null);
-      }
-    };
-
-    const scheduleUpdate = () => {
-      updateViewport();
-      [60, 180, 320, 500].forEach((delay) => {
-        timers.push(window.setTimeout(updateViewport, delay));
-      });
-    };
-
-    updateViewport();
-    vv?.addEventListener('resize', updateViewport);
-    vv?.addEventListener('scroll', updateViewport);
-    window.addEventListener('resize', updateViewport);
-    window.addEventListener('focusin', scheduleUpdate);
-    window.addEventListener('focusout', scheduleUpdate);
-
-    return () => {
-      timers.forEach((id) => window.clearTimeout(id));
-      vv?.removeEventListener('resize', updateViewport);
-      vv?.removeEventListener('scroll', updateViewport);
-      window.removeEventListener('resize', updateViewport);
-      window.removeEventListener('focusin', scheduleUpdate);
-      window.removeEventListener('focusout', scheduleUpdate);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!keyboardViewport || typeof document === 'undefined') return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [keyboardViewport]);
 
   useEffect(() => {
     // Only auto-focus on pointer devices so mobile keyboards don't jump-scroll on load.
